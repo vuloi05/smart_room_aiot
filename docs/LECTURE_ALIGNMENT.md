@@ -18,12 +18,12 @@
 
 | Phạm vi đánh giá | Tổng mục | Phù hợp đề tài | Làm giống slide | Cách khác | Đã áp dụng | Chưa làm | Không áp dụng | % Phù hợp đề tài | % Toàn học phần |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tổng toàn học phần (5 chương)** | 46 | 37 | 19 | 8 | **27** | 10 | 9 | **73.0%** | **58.7%** |
+| **Tổng toàn học phần (5 chương)** | 46 | 37 | 19 | 9 | **28** | 9 | 9 | **75.7%** | **60.9%** |
 | **Trọng tâm: Chương 3 — Lập trình IoT (2026)** | 27 | 21 | 9 | 5 | **14** | 7 | 6 | **66.7%** | **51.9%** |
 | Chương 1. Tổng quan về IoT (v2025 (tr. 5–59)) | 4 | 4 | 3 | 1 | 4 | 0 | 0 | 100.0% | 100.0% |
 | Chương 2. Các công nghệ IoT (v2025 (tr. 61–189)) | 6 | 4 | 3 | 1 | 4 | 0 | 2 | 100.0% | 66.7% |
 | Chương 3. Lập trình ứng dụng IoT (v2026_Ch3 (225 trang)) | 27 | 21 | 9 | 5 | 14 | 7 | 6 | 66.7% | 51.9% |
-| Chương 4. An toàn và Bảo mật IoT (v2025 (tr. 292–313)) | 5 | 4 | 2 | 0 | 2 | 2 | 1 | 50.0% | 40.0% |
+| Chương 4. An toàn và Bảo mật IoT (v2025 (tr. 292–313)) | 5 | 4 | 2 | 1 | 3 | 1 | 1 | 75.0% | 60.0% |
 | Chương 5. Thiết kế và xây dựng hệ thống IoT (v2025 (tr. 315–349)) | 4 | 4 | 2 | 1 | 3 | 1 | 0 | 75.0% | 75.0% |
 
 ---
@@ -51,7 +51,7 @@
 - **5.1** (v2025 tr. 315–316) — Quy trình nhóm 3 thành viên, thiết kế kiến trúc, chọn phần cứng & chuẩn giao tiếp: Đã hoàn chỉnh tài liệu phân chia 3 thành viên (`README.md`), sơ đồ chân phần cứng (`docs/HARDWARE_PINOUT.md`), và hợp đồng MQTT/REST (`docs/CONTRACT.md`).
 - **5.2 (P2)** (v2025 tr. 319–320, 331–335) — Bài toán Smart Home: Giám sát môi trường, điều khiển từ xa & tự động hóa ngưỡng: Đã chạy thông suốt các chức năng Smart Home cốt lõi: theo dõi nhiệt độ/độ ẩm/ánh sáng/PIR realtime, biểu đồ lịch sử, bật/tắt Đèn/Quạt, chuyển chế độ Tự động/Thủ công, cấu hình ngưỡng từ Web.
 
-### 2.2. Triển khai cách khác nhưng đúng nguyên lý (8 mục)
+### 2.2. Triển khai cách khác nhưng đúng nguyên lý (9 mục)
 - **1.3.1** (v2025 tr. 23–30) — Phần cứng IoT: vi điều khiển 32-bit tích hợp Wi-Fi/BLE: Nâng cấp từ ESP32 thường lên ESP32-S3 tích hợp sẵn màn hình HMI và âm thanh tại chỗ.
 - **2.1** (v2025 tr. 62–81) — Cảm biến & cơ cấu chấp hành (Nhiệt độ/Độ ẩm, Ánh sáng, PIR, Relay): Chưa lắp module vật lý `SHT30/BME280`, `BH1750`, `PIR`, `Relay` bên ngoài nên cảm biến môi trường đang chạy qua HAL giả lập.
 - **3.2.1 – 3.2.2** (v2026_Ch3 tr. 90–97, 103–106 & PlatformIO PDF) — Môi trường lập trình và nạp chương trình cho ESP32: Theo đúng tài liệu bổ trợ `Môi trường lập trình VS Code + Platform.pdf` để quản lý thư viện và cờ biên dịch USB CDC/PSRAM chuẩn xác cho ESP32-S3.
@@ -59,9 +59,10 @@
 - **3.3.5** (v2026_Ch3 tr. 188–189) — Cập nhật dữ liệu thời gian thực lên Web (WebSocket) & giới hạn bộ nhớ trình duyệt: Dùng thư viện `ws` nhẹ thay cho `Socket.IO`/`SignalR`; đã có xác thực JWT ngay khi mở kết nối WebSocket.
 - **3.4.2 – 3.4.3** (v2026_Ch3 tr. 193–202, 215–218) — Nền tảng IoT tự triển khai (Dashboard, Luật cảnh báo, Điều khiển 2 chiều — thay ThingsBoard CE): Tự viết bằng Node.js + Web thay vì kéo thả ThingsBoard để tiết kiệm RAM, giao diện Smart Home tự nhiên (hỗ trợ PWA di động) và tích hợp trực tiếp Kịch bản 4 (Voice AI).
 - **3.5.1** (v2026_Ch3 tr. 223) — Ba mức kiểm thử hệ thống IoT (Thành phần, Tích hợp, Điều kiện bất lợi): Đã có kiểm thử tích hợp thủ công; chưa viết bộ kiểm thử đơn vị tự động (nhất là cho `voiceService.js` và logic ngưỡng) và chưa có bài test điều kiện bất lợi (rớt mạng/reconnect).
+- **4.3 (I3, I4)** (v2025 tr. 303 & Ch3 tr. 209) — Mã hóa kênh truyền (HTTPS / WSS / MQTTS): Bọc HTTPS/WSS + WireGuard VPN cho toàn bộ kênh truy cập từ xa (chặn hoàn toàn người lạ ngay tầng mạng, giữ 100% dữ liệu ở máy chủ tại nhà); chỉ còn kênh MQTT nội bộ LAN giữa ESP32-S3 và Mosquitto chưa bật MQTTS 8883.
 - **5.2 (P2 – Kịch bản 4)** (v2025 tr. 319) — Điều khiển thiết bị bằng giọng nói (Voice AI): Tự xây trợ lý tiếng Việt riêng thay vì lệ thuộc Google Assistant; tuy nhiên phần ghi âm/phát loa trực tiếp bằng chip `ES8311` trên mạch `ES3C28P` và STT cục bộ cho `MediaRecorder` đang ở bước tiếp theo.
 
-### 2.3. Chưa làm — Nên cân nhắc bổ sung (10 mục)
+### 2.3. Chưa làm — Nên cân nhắc bổ sung (9 mục)
 - **[Ưu tiên cao] 3.2.11** (v2026_Ch3 tr. 145–146) — Lưu trữ cục bộ khi mất kết nối (NVS `Preferences`, LittleFS/SD, Store-and-Forward): Mới có đầu nhận phía Server; phía thiết bị chưa hoàn thiện lưu đệm offline + gửi bù.
 - **[Ưu tiên cao] 3.4.3.6 – 3.4.3.7** (v2026_Ch3 tr. 203–209) — Đăng ký thiết bị tự động (Device Provisioning) và xác thực bằng `ACCESS_TOKEN`: Thiếu luồng `/provision/request` → `/provision/response` cấp `ACCESS_TOKEN` lưu NVS và kiểm tra token khi nhận telemetry/API.
 - **[Ưu tiên cao] 3.5.2** (v2026_Ch3 tr. 224) — Bộ sưu tập kiểm thử API Postman đưa vào kho mã nguồn: Hiện mới kiểm thử API bằng lệnh `curl` rời rạc.
@@ -71,7 +72,6 @@
 - **[Trung bình] 5.3** (v2025 tr. 315–316) — Quản lý mã nguồn GitHub (chưa push) & Báo cáo thuyết trình cuối kỳ: Cần hoàn tất đẩy mã nguồn để 2 thành viên còn lại clone về phát triển song song.
 - **[Tham khảo / mở rộng] 3.1.5** (v2026_Ch3 tr. 87–89) — Thiết kế thí nghiệm so sánh HTTP, MQTT và CoAP (Wireshark / số byte / độ trễ): Chưa thực hiện phần thực nghiệm định lượng đưa vào báo cáo.
 - **[Tham khảo / mở rộng] 3.2.10** (v2026_Ch3 tr. 142–144) — Cập nhật firmware qua mạng (OTA): Hiện đang nạp firmware trực tiếp qua cáp USB Type-C (`upload_speed = 921600`).
-- **[Tham khảo / mở rộng] 4.3 (I3, I4)** (v2025 tr. 303 & Ch3 tr. 209) — Mã hóa kênh truyền (HTTPS / WSS / MQTTS): Chưa bọc TLS (HTTPS/WSS 443, MQTTS 8883) vì triển khai thử nghiệm trong mạng LAN cục bộ.
 
 ### 2.4. Không áp dụng — Nhánh thay thế hoặc ngoài phạm vi (9 mục)
 - **2.2 (Khác)** (v2025 tr. 82–91) — Các chuẩn mạng không dây khác (BLE, ZigBee, 6LoWPAN, LoRaWAN, GSM/4G): Ngoài phạm vi đề tài vì tất cả node đặt trong phòng học/phòng ở dùng Wi-Fi trực tiếp.
@@ -144,13 +144,13 @@
 | **3.5.3**<br>v2026_Ch3 tr. 225 | Đóng gói toàn hệ thống chạy bằng 1 lệnh Docker Compose | Chưa làm (Trung bình) | `infra/docker-compose.yml` mới đóng gói `eclipse-mosquitto:2` và `mongo:7` (đã ghi rõ tag phiên bản và loại `.env` khỏi Git); Backend Node.js vẫn đang chạy bằng `npm start` ngoài host. | Chưa viết `server/Dockerfile` để ghép luôn container `server` vào `docker-compose.yml` (sử dụng hostname nội bộ `mongodb`, `mosquitto` thay vì `127.0.0.1`). *(Bảo vệ: Chỉ cần thêm `server/Dockerfile` là đạt trọn vẹn tiêu chí nghiệm thu 'chạy 1 lệnh duy nhất' ở Slide tr. 225.)* |
 
 ### Chương 4. An toàn và Bảo mật IoT — v2025 (tr. 292–313)
-> Đã áp dụng **2/4** mục phù hợp (**50.0%**), tương ứng **2/5** mục toàn chương (**40.0%**).
+> Đã áp dụng **3/4** mục phù hợp (**75.0%**), tương ứng **3/5** mục toàn chương (**60.0%**).
 
 | Mục / Slide | Nội dung kiến thức | Trạng thái | Hiện trạng trong `smart_room_aiot` | Khác biệt & Gợi ý trả lời bảo vệ |
 | :--- | :--- | :--- | :--- | :--- |
 | **4.3 (I1, I6)**<br>v2025 tr. 303–304 | Bảo mật giao diện Web & Cloud/Server API (chống XSS, giới hạn payload) | Làm giống slide | Đã triển khai đầy đủ xác thực người dùng bằng JWT HS256 và mật khẩu băm `scrypt` có salt (`server/src/auth.js`), bảo vệ toàn bộ REST API điều khiển & WebSocket `/ws`, chống XSS bằng `escapeHtml()`, giới hạn payload `3mb`, và chặn điều khiển khi thiết bị ngoại tuyến. | Đáp ứng trực tiếp yêu cầu bảo vệ giao diện Web và API (OWASP IoT I1, I6). *(Bảo vệ: Thừa nhận phạm vi hiện tại dành cho mạng LAN phòng riêng; đề xuất thêm JWT cho API nếu mở rộng đa người dùng.)* |
 | **4.3 (I2, I8)**<br>v2025 tr. 303 | Xác thực thiết bị/Broker & Quản lý cấu hình bí mật | Chưa làm (Ưu tiên cao) | Đã tách `secrets.h` và `.env` vào `.gitignore` (cung cấp `.example`), nhưng `infra/mosquitto/mosquitto.conf` đang để `allow_anonymous true` và chưa xác thực `ACCESS_TOKEN` cho thiết bị. | Mọi client trong LAN hiện có thể publish/subscribe vào broker không cần mật khẩu. *(Bảo vệ: Gắn liền với việc triển khai Device Provisioning và cấu hình password file cho Mosquitto.)* |
-| **4.3 (I3, I4)**<br>v2025 tr. 303 & Ch3 tr. 209 | Mã hóa kênh truyền (HTTPS / WSS / MQTTS) | Chưa làm (Tham khảo / mở rộng) | Hiện giao tiếp HTTP (`3000`), WS (`/ws`) và MQTT (`1883`) chạy dạng không mã hóa trong mạng nội bộ. | Chưa bọc TLS (HTTPS/WSS 443, MQTTS 8883) vì triển khai thử nghiệm trong mạng LAN cục bộ. *(Bảo vệ: Dẫn Slide tr. 209: cổng không mã hóa dùng trong mạng thực hành nội bộ; khi triển khai thực tế cần Caddy/Nginx TLS + `WiFiClientSecure`.)* |
+| **4.3 (I3, I4)**<br>v2025 tr. 303 & Ch3 tr. 209 | Mã hóa kênh truyền (HTTPS / WSS / MQTTS) | Triển khai cách khác | Đã triển khai đường hầm mạng riêng ảo mã hóa đầu-cuối WireGuard qua Tailscale (tailnet only) kết hợp `tailscale serve` cấp chứng chỉ TLS thật cho HTTPS/WSS (`https://<host>.<tailnet>.ts.net/`) khi truy cập từ xa bằng điện thoại 4G; tầng MQTT nội bộ LAN vẫn dùng cổng 1883 giữa ESP32 và máy chủ nhà. | Bọc HTTPS/WSS + WireGuard VPN cho toàn bộ kênh truy cập từ xa (chặn hoàn toàn người lạ ngay tầng mạng, giữ 100% dữ liệu ở máy chủ tại nhà); chỉ còn kênh MQTT nội bộ LAN giữa ESP32-S3 và Mosquitto chưa bật MQTTS 8883. *(Bảo vệ: Dẫn Slide tr. 209: cổng không mã hóa dùng trong mạng thực hành nội bộ; khi triển khai thực tế cần Caddy/Nginx TLS + `WiFiClientSecure`.)* |
 | **4.3 (I5)**<br>v2025 tr. 303 | Bảo vệ quyền riêng tư & kiểm soát dữ liệu nội bộ | Làm giống slide | Dữ liệu hiện diện (PIR), nhiệt độ, âm thanh và lịch sử sử dụng phòng lưu tại MongoDB cục bộ trên máy chủ riêng; bộ nhận diện giọng nói có chế độ rule offline (`voiceService.js`). | Nếu bật tùy chọn `GEMINI_API_KEY` thì dữ liệu giọng nói gửi lên Gemini API; mặc định để trống thì xử lý offline. *(Bảo vệ: Nhấn mạnh yếu tố on-premise giúp dữ liệu sinh hoạt và giọng nói trong phòng không bị đưa ra ngoài.)* |
 | **4.3 (I9, I10)**<br>v2025 tr. 303 & Ch3 tr. 144 | Bảo mật firmware ký số (Secure Boot/Signed OTA) & bảo mật vật lý | Không áp dụng | Không kích hoạt Secure Boot / Flash Encryption trên kit học tập để tránh khóa chết cổng nạp khi phát triển. | Ngoài phạm vi đồ án môn học vì đang nạp liên tục qua USB-JTAG. *(Bảo vệ: Nêu được nguyên lý cần Secure Boot + ký số firmware khi thương mại hóa.)* |
 

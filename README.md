@@ -57,3 +57,16 @@ npm start
   # Sửa trạng thái trong docs/lecture_matrix.json rồi chạy:
   cd server && npm run audit-lecture
   ```
+
+### Bước 4: Truy cập từ xa an toàn qua điện thoại 4G (Tailscale VPN + HTTPS nội bộ)
+Để điều khiển phòng từ xa mà vẫn giữ 100% dữ liệu ở máy chủ tại nhà (không đẩy lên Cloud bên thứ 3 và không mở cổng router):
+```bash
+# Cài đặt và đăng nhập Tailscale trên máy chủ Linux
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+
+# Bật MagicDNS + HTTPS Certificates tại https://login.tailscale.com/admin/dns
+# Sau đó bọc HTTPS/WSS riêng tư trong Tailnet cho cổng 3000 (hỗ trợ Micro & PWA trên điện thoại):
+sudo tailscale serve --bg 3000
+```
+Cài app **Tailscale** trên điện thoại (đăng nhập cùng tài khoản Tailnet) và mở đường dẫn `https://<host>.<tailnet>.ts.net` để giám sát/điều khiển qua 4G.

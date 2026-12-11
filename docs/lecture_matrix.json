@@ -441,10 +441,9 @@
           "section": "4.3 (I3, I4)",
           "title": "Mã hóa kênh truyền (HTTPS / WSS / MQTTS)",
           "slideRef": "v2025 tr. 303 & Ch3 tr. 209",
-          "status": "todo",
-          "priority": "low",
-          "implementation": "Hiện giao tiếp HTTP (`3000`), WS (`/ws`) và MQTT (`1883`) chạy dạng không mã hóa trong mạng nội bộ.",
-          "difference": "Chưa bọc TLS (HTTPS/WSS 443, MQTTS 8883) vì triển khai thử nghiệm trong mạng LAN cục bộ.",
+          "status": "adapted",
+          "implementation": "Đã triển khai đường hầm mạng riêng ảo mã hóa đầu-cuối WireGuard qua Tailscale (tailnet only) kết hợp `tailscale serve` cấp chứng chỉ TLS thật cho HTTPS/WSS (`https://<host>.<tailnet>.ts.net/`) khi truy cập từ xa bằng điện thoại 4G; tầng MQTT nội bộ LAN vẫn dùng cổng 1883 giữa ESP32 và máy chủ nhà.",
+          "difference": "Bọc HTTPS/WSS + WireGuard VPN cho toàn bộ kênh truy cập từ xa (chặn hoàn toàn người lạ ngay tầng mạng, giữ 100% dữ liệu ở máy chủ tại nhà); chỉ còn kênh MQTT nội bộ LAN giữa ESP32-S3 và Mosquitto chưa bật MQTTS 8883.",
           "defenseNote": "Dẫn Slide tr. 209: cổng không mã hóa dùng trong mạng thực hành nội bộ; khi triển khai thực tế cần Caddy/Nginx TLS + `WiFiClientSecure`."
         },
         {
