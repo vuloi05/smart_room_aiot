@@ -1,0 +1,20 @@
+# Nested skills reference repo (kept local only)
+skills/
+
+# PlatformIO / Firmware
+firmware/.pio/
+firmware/.vscode/
+firmware/src/secrets.h
+
+# Node.js Backend
+server/node_modules/
+server/.env
+
+# Docker persistent volumes
+infra/data/
+
+# Audio / Logs / OS
+*.wav
+*.log
+.DS_Store
+__pycache__/

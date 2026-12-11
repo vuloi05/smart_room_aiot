@@ -1,0 +1,21 @@
+{
+  "name": "smart-room-server",
+  "version": "1.0.0",
+  "description": "Backend Node.js + Express + MQTT + MongoDB + Voice AI cho do an Smart Room AIoT (IT4735)",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "mock-esp32": "node tools/mock_esp32.js",
+    "audit-lecture": "node tools/generate_alignment.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "mongoose": "^8.8.0",
+    "mqtt": "^5.10.1",
+    "ws": "^8.18.0"
+  }
+}

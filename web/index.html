@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f5f7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Phòng thông minh — ES3C28P</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <!-- Màn hình đăng nhập bảo vệ điều khiển từ xa -->
+  <section id="authScreen" class="auth-screen" aria-label="Đăng nhập hệ thống">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand-mark auth-brand" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5" />
+            <path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" />
+            <path d="M9.5 21v-6a2.5 2.5 0 0 1 5 0v6" />
+          </svg>
+        </div>
+        <h1>Phòng thông minh</h1>
+        <p class="auth-subtitle">Đăng nhập để giám sát và điều khiển từ xa</p>
+      </div>
+
+      <form id="loginForm" class="auth-form" autocomplete="on">
+        <label class="auth-field" for="loginUsername">
+          <span>Tài khoản</span>
+          <input id="loginUsername" name="username" type="text" autocomplete="username" placeholder="admin" required />
+        </label>
+
+        <label class="auth-field" for="loginPassword">
+          <span>Mật khẩu</span>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required />
+        </label>
+
+        <div id="loginError" class="auth-error" role="alert" hidden></div>
+
+        <button id="btnLoginSubmit" class="primary-btn auth-submit" type="submit">Đăng nhập</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="appShell" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5" />
+            <path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" />
+            <path d="M9.5 21v-6a2.5 2.5 0 0 1 5 0v6" />
+          </svg>
+        </div>
+        <div class="topbar-title-group">
+          <h1>Phòng thông minh</h1>
+          <div class="topbar-status" aria-live="polite">
+            <span id="deviceBadge" class="status-inline is-offline">
+              <span class="status-dot"></span>
+              <span id="deviceText">ES3C28P ngoại tuyến</span>
+            </span>
+            <span class="status-sep" aria-hidden="true">/</span>
+            <span id="connBadge" class="status-inline is-offline">
+              <span class="status-dot"></span>
+              <span id="connText">Đang kết nối</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="mode-switcher" role="group" aria-label="Chế độ vận hành">
+          <button id="btnModeAuto" class="mode-btn is-selected" type="button">Tự động</button>
+          <button id="btnModeManual" class="mode-btn" type="button">Thủ công</button>
+        </div>
+
+        <button id="btnLogout" class="ghost-icon-btn" type="button" title="Đăng xuất">
+          <span id="currentUserLabel" class="user-label">admin</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="room-grid">
+      <!-- Cột trái: Thiết bị, Giọng nói, Tự động hóa -->
+      <div class="control-column">
+        <section class="panel devices-panel" aria-label="Điều khiển thiết bị">
+          <div class="panel-head">
+            <h2>Thiết bị</h2>
+            <span id="rgbLedStatus" class="led-status" title="Đèn trạng thái trên mạch (GPIO 42)">
+              <span class="led-dot"></span>
+              <span id="rgbLedText">Đèn báo ổn định</span>
+            </span>
+          </div>
+
+          <div class="accessory-grid">
+            <button id="btnLight" class="accessory-tile is-light" type="button" aria-pressed="false">
+              <div class="tile-top">
+                <span class="icon-well" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 18h6" />
+                    <path d="M10 21h4" />
+                    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                  </svg>
+                </span>
+                <span class="toggle-track" aria-hidden="true">
+                  <span class="toggle-thumb"></span>
+                </span>
+              </div>
+              <div class="tile-meta">
+                <span class="tile-title">Đèn phòng</span>
+                <span id="lightStateLabel" class="tile-state">Đang tắt</span>
+              </div>
+            </button>
+
+            <button id="btnFan" class="accessory-tile is-fan" type="button" aria-pressed="false">
+              <div class="tile-top">
+                <span class="icon-well" aria-hidden="true">
+                  <svg class="fan-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412Z" />
+                    <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+                  </svg>
+                </span>
+                <span class="toggle-track" aria-hidden="true">
+                  <span class="toggle-thumb"></span>
+                </span>
+              </div>
+              <div class="tile-meta">
+                <span class="tile-title">Quạt làm mát</span>
+                <span id="fanStateLabel" class="tile-state">Đang tắt</span>
+              </div>
+            </button>
+          </div>
+
+          <div id="controlFeedback" class="control-feedback" aria-live="polite" hidden></div>
+        </section>
+
+        <section class="panel voice-panel" aria-label="Trợ lý giọng nói">
+          <div class="panel-head">
+            <h2>Trợ lý giọng nói</h2>
+          </div>
+
+          <button id="btnMic" class="voice-trigger-btn" type="button">
+            <span class="mic-icon-badge" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0" />
+                <line x1="12" y1="17" x2="12" y2="22" />
+                <line x1="8" y1="22" x2="16" y2="22" />
+              </svg>
+            </span>
+            <span id="micBtnLabel">Nhấn để nói</span>
+          </button>
+
+          <p class="voice-hint">Thử nói: “Bật quạt”, “Tắt đèn”, “Chế độ tự động”</p>
+
+          <div id="voiceFeedback" class="voice-reply" hidden>
+            <div id="voiceTranscript" class="voice-transcript"></div>
+            <div id="voiceReplyText" class="voice-reply-text"></div>
+          </div>
+        </section>
+
+        <section class="panel automation-panel" aria-label="Cấu hình tự động hóa và hẹn giờ">
+          <div class="panel-head">
+            <h2>Tự động hóa</h2>
+            <div class="mini-tabs" role="tablist" aria-label="Tự động hóa hoặc hẹn giờ">
+              <button id="tabAutoConfig" class="mini-tab is-active" type="button" role="tab" aria-selected="true">Ngưỡng</button>
+              <button id="tabAutoSchedule" class="mini-tab" type="button" role="tab" aria-selected="false">
+                Hẹn giờ <span id="scheduleCount" class="mini-count tabular-num">0</span>
+              </button>
+            </div>
+          </div>
+
+          <form id="configForm" class="settings-form">
+            <div class="settings-list">
+              <label class="setting-row" for="cfgTemp">
+                <span class="setting-label">Bật quạt khi nhiệt độ từ</span>
+                <span class="setting-input-wrap">
+                  <input id="cfgTemp" class="tabular-num" type="number" step="0.5" min="15" max="50" required />
+                  <span class="unit-suffix">°C</span>
+                </span>
+              </label>
+
+              <label class="setting-row" for="cfgLux">
+                <span class="setting-label">Bật đèn khi ánh sáng dưới</span>
+                <span class="setting-input-wrap">
+                  <input id="cfgLux" class="tabular-num" type="number" step="10" min="10" max="1000" required />
+                  <span class="unit-suffix">lux</span>
+                </span>
+              </label>
+
+              <label class="setting-row" for="cfgPirTimeout">
+                <span class="setting-label">Tắt đèn khi vắng sau</span>
+                <span class="setting-input-wrap">
+                  <input id="cfgPirTimeout" class="tabular-num" type="number" step="1" min="5" max="600" required />
+                  <span class="unit-suffix">giây</span>
+                </span>
+              </label>
+            </div>
+
+            <div class="config-actions">
+              <button id="btnSaveConfig" class="primary-btn" type="submit">Lưu thay đổi</button>
+              <span id="configStatus" class="inline-feedback" aria-live="polite"></span>
+            </div>
+          </form>
+
+          <div id="schedulePane" class="schedule-pane" hidden>
+            <form id="scheduleForm" class="schedule-form">
+              <div class="schedule-grid">
+                <select id="schedAction" class="compact-select" aria-label="Hành động">
+                  <option value="OFF">Tắt</option>
+                  <option value="ON">Bật</option>
+                </select>
+                <select id="schedTarget" class="compact-select" aria-label="Thiết bị">
+                  <option value="light">Đèn phòng</option>
+                  <option value="fan">Quạt làm mát</option>
+                  <option value="all">Cả đèn &amp; quạt</option>
+                </select>
+              </div>
+              <div class="schedule-grid">
+                <select id="schedKind" class="compact-select" aria-label="Kiểu hẹn giờ">
+                  <option value="countdown">Sau (phút)</option>
+                  <option value="daily">Hằng ngày</option>
+                </select>
+                <input id="schedMinutes" class="compact-input tabular-num" type="number" min="1" max="1440" value="15" aria-label="Số phút" />
+                <input id="schedTime" class="compact-input tabular-num" type="time" value="17:30" aria-label="Giờ hằng ngày" hidden />
+              </div>
+              <div class="config-actions">
+                <button id="btnAddSchedule" class="primary-btn" type="submit">Thêm hẹn giờ</button>
+                <span id="scheduleStatus" class="inline-feedback" aria-live="polite"></span>
+              </div>
+            </form>
+            <div id="schedulesList" class="schedules-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Cột phải: Môi trường tổng hợp, Biểu đồ, Nhật ký hoạt động -->
+      <div class="monitor-column">
+        <section id="climateHero" class="panel climate-hero" aria-label="Thông số môi trường hiện tại">
+          <div class="climate-primary">
+            <span class="climate-label">Nhiệt độ phòng</span>
+            <div class="hero-temp-row">
+              <span id="metricTemp" class="hero-temp tabular-num">--.-</span>
+              <span class="hero-unit">°C</span>
+            </div>
+            <span id="metricTempNote" class="hero-status">Chưa có dữ liệu</span>
+          </div>
+
+          <div class="env-metrics">
+            <div class="env-item">
+              <div class="env-label-row">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                </svg>
+                <span>Độ ẩm</span>
+              </div>
+              <div class="env-value-row">
+                <strong id="metricHumid" class="tabular-num">--.-</strong>
+                <span class="env-unit">%</span>
+              </div>
+              <span id="metricHumidNote" class="env-note">Chưa có dữ liệu</span>
+            </div>
+
+            <div class="env-item">
+              <div class="env-label-row">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+                <span>Ánh sáng</span>
+              </div>
+              <div class="env-value-row">
+                <strong id="metricLux" class="tabular-num">---</strong>
+                <span class="env-unit">lx</span>
+              </div>
+              <span id="metricLuxNote" class="env-note">Chưa có dữ liệu</span>
+            </div>
+
+            <div class="env-item">
+              <div class="env-label-row">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span>Hiện diện</span>
+              </div>
+              <div class="env-value-row">
+                <strong id="metricPir">--</strong>
+              </div>
+              <span id="metricPirNote" class="env-note">Chưa có dữ liệu</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel chart-panel" aria-label="Biểu đồ nhiệt độ và độ ẩm">
+          <div class="chart-head">
+            <div class="chart-title-wrap">
+              <h2>Nhiệt độ &amp; độ ẩm</h2>
+              <div id="chartRangeGroup" class="range-pills" role="group" aria-label="Khung thời gian biểu đồ">
+                <button class="range-pill" type="button" data-range="15m">15p</button>
+                <button class="range-pill" type="button" data-range="1h">1g</button>
+                <button class="range-pill" type="button" data-range="24h">24g</button>
+                <button class="range-pill is-active" type="button" data-range="all">Gần đây</button>
+              </div>
+            </div>
+            <div class="chart-meta">
+              <div class="chart-legend" aria-hidden="true">
+                <span class="legend-item"><span class="legend-dot is-temp"></span>Nhiệt độ (°C)</span>
+                <span class="legend-item"><span class="legend-dot is-humid"></span>Độ ẩm (%)</span>
+              </div>
+              <span id="lastUpdateTime" class="muted-time tabular-num">Chưa có dữ liệu</span>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="telemetryChart"></canvas>
+            <div id="chartEmpty" class="chart-empty">Chưa có dữ liệu cảm biến</div>
+          </div>
+        </section>
+
+        <section class="panel activity-panel" aria-label="Nhật ký hoạt động">
+          <div class="activity-tabs" role="tablist">
+            <button id="tabAlerts" class="tab-btn is-active" type="button" role="tab" aria-selected="true">
+              <span>Cảnh báo</span>
+              <span id="alertCount" class="tab-count tabular-num">0</span>
+            </button>
+            <button id="tabAudit" class="tab-btn" type="button" role="tab" aria-selected="false">
+              <span>Nhật ký</span>
+              <span id="auditCount" class="tab-count tabular-num">0</span>
+            </button>
+            <button id="tabVoice" class="tab-btn" type="button" role="tab" aria-selected="false">
+              <span>Giọng nói</span>
+              <span id="voiceCount" class="tab-count tabular-num">0</span>
+            </button>
+          </div>
+          <div id="alertsFeed" class="feed-list"></div>
+          <div id="auditFeed" class="feed-list" hidden></div>
+          <div id="voiceFeed" class="feed-list" hidden></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

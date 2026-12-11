@@ -1,0 +1,541 @@
+/**
+ * ============================================================================
+ * SMART ROOM CONTROL PANEL (AIoT) — IT4735 HUST
+ * Phan cung: ESP32-S3 ES3C28P (2.8" ILI9341V + Touch FT6336G + 8MB OPI PSRAM)
+ * ============================================================================
+ * Giai doan 1 (Hardware Bring-up + Mock Sensors + MQTT/REST Sync):
+ * - Self-test PSRAM, Flash, quet I2C (0x18 ES8311, 0x38 FT6336G), RGB LED (IO42).
+ * - Giao dien cam ung 240x320 voi cac nut bam DEN, QUAT, MODE, TEST +5C.
+ * - Dong bo 2 chieu voi Mosquitto MQTT Broker & Backend Node.js khi co Wi-Fi.
+ * ============================================================================
+ */
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+#include <Adafruit_NeoPixel.h>
+
+#include "board_pins.h"
+#include "secrets.h"
+#include "display_driver.h"
+#include "hal_sensors.h"
+
+// ============================================================================
+// 1. DOI TUONG PHAN CUNG & TRANG THAI HE THONG
+// ============================================================================
+LGFX lcd;
+Adafruit_NeoPixel rgbLed(1, PIN_BOARD_RGB_LED, NEO_GRB + NEO_KHZ800);
+WiFiClient wifiClient;
+PubSubClient mqttClient(wifiClient);
+
+struct TouchRect {
+  int16_t x, y, w, h;
+  bool contains(int16_t px, int16_t py) const {
+    return px >= x && px <= (x + w) && py >= y && py <= (y + h);
+  }
+};
+
+// Vung toa do 4 nut bam tren man hinh doc 240x320
+const TouchRect BTN_LIGHT = {10, 174, 106, 56};
+const TouchRect BTN_FAN   = {124, 174, 106, 56};
+const TouchRect BTN_MODE  = {10, 240, 142, 46};
+const TouchRect BTN_TEST  = {160, 240, 70, 46};
+
+bool g_lightOn = false;
+bool g_fanOn = false;
+String g_mode = "AUTO";
+
+float g_tempThreshold = 30.0f;
+int g_luxThreshold = 120;
+int g_pirTimeoutSec = 15;
+
+RoomReading g_lastReading{NAN, NAN, -1, -1, false, false, false, false};
+
+unsigned long g_lastSensorMs = 0;
+unsigned long g_lastMqttRetryMs = 0;
+unsigned long g_lastWifiRetryMs = 0;
+unsigned long g_lastHeartbeatMs = 0;
+unsigned long g_lastTouchMs = 0;
+unsigned long g_lastAlertMs = 0;
+unsigned long g_lastMotionSeenMs = 0;
+
+bool g_wifiConfigured = false;
+bool g_needsRedraw = true;
+
+// ============================================================================
+// 2. BANG MAU KIEN TRUC (KHOP VOI WEB DASHBOARD)
+// ============================================================================
+uint16_t cBg()      { return lcd.color565(23, 33, 43); }    // #17212B
+uint16_t cCard()    { return lcd.color565(31, 45, 59); }    // #1F2D3B
+uint16_t cBorder()  { return lcd.color565(47, 65, 84); }    // #2F4154
+uint16_t cTeal()    { return lcd.color565(15, 118, 110); }  // #0F766E
+uint16_t cTealHi()  { return lcd.color565(20, 184, 166); }  // #14B8A6
+uint16_t cWarn()    { return lcd.color565(194, 65, 12); }   // #C2410C
+uint16_t cText()    { return lcd.color565(241, 245, 249); } // #F1F5F9
+uint16_t cMuted()   { return lcd.color565(148, 163, 184); } // #94A3B8
+
+// ============================================================================
+// 3. HAM HO TRO RGB, I2C SCAN, WIFI & MQTT
+// ============================================================================
+void setRgbColor(uint8_t r, uint8_t g, uint8_t b) {
+  rgbLed.setPixelColor(0, rgbLed.Color(r, g, b));
+  rgbLed.show();
+}
+
+void updateStatusRgb() {
+  if (g_lastReading.hasTempHumid && g_lastReading.temp >= g_tempThreshold) {
+    setRgbColor(220, 60, 0); // Canh bao qua nhiet: Cam/Do
+  } else if (g_lightOn || g_fanOn) {
+    setRgbColor(0, 120, 110); // Dang bat thiet bi: Xanh ngoc
+  } else {
+    setRgbColor(0, 80, 30); // Binh thuong: Xanh la diu
+  }
+}
+
+void runHardwareSelfTest() {
+  Serial.println("\n====================================================");
+  Serial.println("  SMART ROOM AIoT — ES3C28P HARDWARE SELF-TEST");
+  Serial.println("====================================================");
+  Serial.printf("Chip Model : %s (Rev %d)\n", ESP.getChipModel(), ESP.getChipRevision());
+  Serial.printf("Flash Size : %.2f MB\n", ESP.getFlashChipSize() / (1024.0 * 1024.0));
+  Serial.printf("PSRAM Found: %s (%.2f MB)\n",
+                psramFound() ? "YES" : "NO",
+                ESP.getPsramSize() / (1024.0 * 1024.0));
+
+  // Kiem tra RGB LED IO42
+  rgbLed.begin();
+  rgbLed.setBrightness(40);
+  setRgbColor(180, 0, 0); delay(150);
+  setRgbColor(0, 180, 0); delay(150);
+  setRgbColor(0, 0, 180); delay(150);
+  setRgbColor(0, 90, 80);
+
+  // Quet bus I2C (IO16=SDA, IO15=SCL) truoc khi giao lai cho LovyanGFX Touch
+  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
+  Serial.printf("Scanning I2C on SDA=%d, SCL=%d...\n", PIN_I2C_SDA, PIN_I2C_SCL);
+  int count = 0;
+  for (uint8_t addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      count++;
+      Serial.printf("  -> Found I2C 0x%02X", addr);
+      if (addr == 0x18) Serial.print(" (ES8311 Audio Codec)");
+      if (addr == 0x38) Serial.print(" (FT6336G Touch)");
+      if (addr == 0x44 || addr == 0x45) Serial.print(" (SHT3x Temp/Humid)");
+      if (addr == 0x23) Serial.print(" (BH1750 Light)");
+      if (addr == 0x76 || addr == 0x77) Serial.print(" (BME280)");
+      Serial.println();
+    }
+  }
+  if (count == 0) Serial.println("  -> No I2C device found!");
+  Wire.end(); // Giai phong I2C port 0 de LovyanGFX quan ly FT6336G on dinh
+}
+
+void publishState(const char* source) {
+  if (!mqttClient.connected()) return;
+  JsonDocument doc;
+  doc["deviceId"] = DEVICE_ID;
+  doc["light"] = g_lightOn;
+  doc["fan"] = g_fanOn;
+  doc["mode"] = g_mode;
+  doc["sensorsConnected"] = g_lastReading.valid;
+  doc["online"] = true;
+  doc["source"] = source;
+  doc["ts"] = millis() / 1000;
+
+  String out;
+  serializeJson(doc, out);
+  mqttClient.publish("room/state", out.c_str());
+}
+
+void publishTelemetry() {
+  if (!g_lastReading.hasTempHumid) {
+    Serial.printf("[SENSOR] Chua gan cam bien roi (Light=%s, Fan=%s, Mode=%s)\n",
+                  g_lightOn ? "ON" : "OFF", g_fanOn ? "ON" : "OFF", g_mode.c_str());
+    return;
+  }
+
+  Serial.printf("[SENSOR] T=%.1f C | H=%.1f %% | Lux=%d | PIR=%d | Light=%s | Fan=%s | Mode=%s\n",
+                g_lastReading.temp, g_lastReading.humid, g_lastReading.lux, g_lastReading.motion,
+                g_lightOn ? "ON" : "OFF", g_fanOn ? "ON" : "OFF", g_mode.c_str());
+
+  if (!mqttClient.connected()) return;
+  JsonDocument doc;
+  doc["deviceId"] = DEVICE_ID;
+  doc["temp"] = roundf(g_lastReading.temp * 10.0f) / 10.0f;
+  doc["humid"] = roundf(g_lastReading.humid * 10.0f) / 10.0f;
+  doc["lux"] = g_lastReading.lux;
+  doc["motion"] = g_lastReading.motion;
+  doc["light"] = g_lightOn;
+  doc["fan"] = g_fanOn;
+  doc["mode"] = g_mode;
+  doc["mock"] = (USE_MOCK_SENSORS == 1);
+  doc["ts"] = millis() / 1000;
+
+  String out;
+  serializeJson(doc, out);
+  mqttClient.publish("room/telemetry", out.c_str());
+  Serial.printf("[MQTT PUB] room/telemetry -> %s\n", out.c_str());
+}
+
+void publishAlertIfNeeded() {
+  if (!g_lastReading.hasTempHumid || g_lastReading.temp < g_tempThreshold) return;
+  if (millis() - g_lastAlertMs < 20000UL) return;
+  g_lastAlertMs = millis();
+
+  if (!mqttClient.connected()) return;
+  JsonDocument doc;
+  doc["deviceId"] = DEVICE_ID;
+  doc["type"] = "OVER_TEMP";
+  doc["severity"] = "warning";
+  doc["value"] = roundf(g_lastReading.temp * 10.0f) / 10.0f;
+  doc["message"] = "Nhiet do vuot nguong " + String(g_tempThreshold, 1) + " C";
+  doc["ts"] = millis() / 1000;
+
+  String out;
+  serializeJson(doc, out);
+  mqttClient.publish("room/alert", out.c_str());
+}
+
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+  String msg;
+  msg.reserve(length + 1);
+  for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
+
+  Serial.printf("[MQTT SUB] %s -> %s\n", topic, msg.c_str());
+  JsonDocument doc;
+  if (deserializeJson(doc, msg) != DeserializationError::Ok) return;
+
+  if (doc["tempThreshold"].is<float>() || doc["tempThreshold"].is<int>()) {
+    g_tempThreshold = doc["tempThreshold"].as<float>();
+  }
+  if (doc["luxThreshold"].is<int>()) {
+    g_luxThreshold = doc["luxThreshold"].as<int>();
+  }
+  if (doc["pirTimeoutSec"].is<int>()) {
+    g_pirTimeoutSec = doc["pirTimeoutSec"].as<int>();
+  }
+  if (doc["mode"].is<const char*>()) {
+    String m = doc["mode"].as<const char*>();
+    if (m == "AUTO" || m == "MANUAL") g_mode = m;
+  }
+  if (doc["light"].is<bool>()) g_lightOn = doc["light"].as<bool>();
+  if (doc["fan"].is<bool>()) g_fanOn = doc["fan"].as<bool>();
+
+  halApplyActuators(g_lightOn, g_fanOn);
+  updateStatusRgb();
+  publishState(doc["source"] | "web");
+  g_needsRedraw = true;
+}
+
+void fetchInitialConfig() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  HTTPClient http;
+  String url = String(API_BASE_URL) + "/api/config";
+  http.setTimeout(3000);
+  if (http.begin(url)) {
+    int code = http.GET();
+    if (code == 200) {
+      JsonDocument doc;
+      if (deserializeJson(doc, http.getString()) == DeserializationError::Ok) {
+        if (doc["tempThreshold"].is<float>() || doc["tempThreshold"].is<int>()) {
+          g_tempThreshold = doc["tempThreshold"].as<float>();
+        }
+        if (doc["luxThreshold"].is<int>()) g_luxThreshold = doc["luxThreshold"].as<int>();
+        if (doc["pirTimeoutSec"].is<int>()) g_pirTimeoutSec = doc["pirTimeoutSec"].as<int>();
+        if (doc["mode"].is<const char*>()) g_mode = doc["mode"].as<const char*>();
+        Serial.printf("[REST] Loaded config: T>=%.1fC, Lux<%d, Mode=%s\n",
+                      g_tempThreshold, g_luxThreshold, g_mode.c_str());
+      }
+    }
+    http.end();
+  }
+}
+
+void setupNetwork() {
+  g_wifiConfigured = (strlen(WIFI_SSID) > 0);
+  if (!g_wifiConfigured) {
+    Serial.println("[WiFi] WIFI_SSID dang de trong -> Chay che do LOCAL DEMO.");
+    return;
+  }
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  Serial.printf("[WiFi] Connecting to %s", WIFI_SSID);
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 8000) {
+    delay(250);
+    Serial.print(".");
+  }
+  Serial.println();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("[WiFi] Connected, IP: ");
+    Serial.println(WiFi.localIP());
+    fetchInitialConfig();
+  } else {
+    Serial.println("[WiFi] Chua ket noi duoc, se tu thu lai trong nen.");
+  }
+
+  mqttClient.setServer(MQTT_HOST, MQTT_PORT);
+  mqttClient.setCallback(mqttCallback);
+  mqttClient.setBufferSize(512);
+}
+
+void maintainMqtt() {
+  if (!g_wifiConfigured) return;
+
+  if (WiFi.status() != WL_CONNECTED) {
+    if (millis() - g_lastWifiRetryMs >= 10000UL) {
+      g_lastWifiRetryMs = millis();
+      Serial.println("[WiFi] Mat ket noi, dang thu ket noi lai...");
+      WiFi.reconnect();
+      g_needsRedraw = true;
+    }
+    return;
+  }
+
+  if (!mqttClient.connected()) {
+    if (millis() - g_lastMqttRetryMs >= 4000UL) {
+      g_lastMqttRetryMs = millis();
+      String cid = String("es3c28p_") + String((uint32_t)esp_random(), HEX);
+      const char* lwtPayload = "{\"deviceId\":\"" DEVICE_ID "\",\"online\":false,\"source\":\"lwt\"}";
+      if (mqttClient.connect(cid.c_str(), nullptr, nullptr, "room/state", 0, false, lwtPayload)) {
+        Serial.println("[MQTT] Connected to Broker!");
+        mqttClient.subscribe("room/command");
+        publishState("boot");
+        g_lastHeartbeatMs = millis();
+        g_needsRedraw = true;
+      }
+    }
+  } else {
+    mqttClient.loop();
+  }
+}
+
+// ============================================================================
+// 4. VE GIAO DIEN TOUCH 240x320 BANG LOVYANGFX
+// ============================================================================
+void drawButton(const TouchRect& r, const char* title, const char* sub, uint16_t fill, uint16_t border) {
+  lcd.fillRoundRect(r.x, r.y, r.w, r.h, 8, fill);
+  lcd.drawRoundRect(r.x, r.y, r.w, r.h, 8, border);
+  lcd.setTextDatum(MC_DATUM);
+  lcd.setTextColor(cText(), fill);
+  if (sub && strlen(sub) > 0) {
+    lcd.setTextSize(1.5);
+    lcd.drawString(title, r.x + r.w / 2, r.y + r.h / 2 - 10);
+    lcd.setTextSize(1.2);
+    lcd.setTextColor(cMuted(), fill);
+    lcd.drawString(sub, r.x + r.w / 2, r.y + r.h / 2 + 12);
+  } else {
+    lcd.setTextSize(1.5);
+    lcd.drawString(title, r.x + r.w / 2, r.y + r.h / 2);
+  }
+}
+
+void drawSensorCard(int x, int y, int w, int h, const char* label, const String& value, bool alert) {
+  uint16_t bg = alert ? lcd.color565(58, 28, 16) : cCard();
+  uint16_t bd = alert ? cWarn() : cBorder();
+  lcd.fillRoundRect(x, y, w, h, 8, bg);
+  lcd.drawRoundRect(x, y, w, h, 8, bd);
+
+  lcd.setTextDatum(TL_DATUM);
+  lcd.setTextSize(1.1);
+  lcd.setTextColor(cMuted(), bg);
+  lcd.drawString(label, x + 8, y + 7);
+
+  lcd.setTextSize(2.0);
+  lcd.setTextColor(alert ? lcd.color565(253, 186, 116) : cText(), bg);
+  lcd.drawString(value, x + 8, y + 25);
+}
+
+void drawDashboard() {
+  lcd.startWrite();
+  lcd.fillScreen(cBg());
+
+  // Thanh trang thai tren cung
+  lcd.fillRect(0, 0, 240, 38, cCard());
+  lcd.drawFastHLine(0, 38, 240, cBorder());
+  lcd.setTextDatum(ML_DATUM);
+  lcd.setTextSize(1.5);
+  lcd.setTextColor(cText(), cCard());
+  lcd.drawString("SMART ROOM", 10, 19);
+
+  // Trang thai ket noi mang ben phai thanh tieu de
+  const char* netLabel = !g_wifiConfigured ? "LOCAL" : (mqttClient.connected() ? "MQTT OK" : "OFFLINE");
+  uint16_t netColor = !g_wifiConfigured ? cMuted() : (mqttClient.connected() ? cTealHi() : cWarn());
+  lcd.setTextDatum(MR_DATUM);
+  lcd.setTextSize(1.2);
+  lcd.setTextColor(netColor, cCard());
+  lcd.drawString(netLabel, 230, 19);
+
+  // 4 o thong so cam bien (hang 1 & hang 2)
+  bool overTemp = g_lastReading.hasTempHumid && (g_lastReading.temp >= g_tempThreshold);
+  String tempText = g_lastReading.hasTempHumid ? (String(g_lastReading.temp, 1) + " C") : String("--.- C");
+  String humidText = g_lastReading.hasTempHumid ? (String(g_lastReading.humid, 1) + " %") : String("--.- %");
+  String luxText = g_lastReading.hasLux ? (String(g_lastReading.lux) + " lx") : String("--- lx");
+  String pirText = g_lastReading.hasPir ? String(g_lastReading.motion ? "CO" : "KHONG") : String("Chua co");
+
+  drawSensorCard(10, 48, 106, 54, "Nhiet do", tempText, overTemp);
+  drawSensorCard(124, 48, 106, 54, "Do am", humidText, false);
+  drawSensorCard(10, 110, 106, 54, "Anh sang", luxText, false);
+  drawSensorCard(124, 110, 106, 54, "Chuyen dong", pirText, false);
+
+  // 2 nut dieu khien DEN & QUAT
+  drawButton(BTN_LIGHT,
+             g_lightOn ? "DEN: ON" : "DEN: OFF",
+             "IO3",
+             g_lightOn ? cTeal() : cCard(),
+             g_lightOn ? cTealHi() : cBorder());
+
+  drawButton(BTN_FAN,
+             g_fanOn ? "QUAT: ON" : "QUAT: OFF",
+             "IO14",
+             g_fanOn ? cTeal() : cCard(),
+             g_fanOn ? cTealHi() : cBorder());
+
+  // Hang nut duoi: MODE + TEST +5C
+  bool isAuto = (g_mode == "AUTO");
+  drawButton(BTN_MODE,
+             isAuto ? "MODE: AUTO" : "MODE: MAN",
+             "",
+             isAuto ? lcd.color565(20, 74, 82) : lcd.color565(82, 46, 20),
+             isAuto ? cTealHi() : cWarn());
+
+  drawButton(BTN_TEST,
+             USE_MOCK_SENSORS ? "+5C" : "SYNC",
+             "",
+             cCard(),
+             cBorder());
+
+  // Thanh chan trang
+  lcd.setTextDatum(MC_DATUM);
+  lcd.setTextSize(1.0);
+  lcd.setTextColor(cMuted(), cBg());
+  const char* footerText = USE_MOCK_SENSORS
+                             ? "Che do gia lap (TEST)"
+                             : (g_lastReading.valid ? "Cam bien thuc te" : "Chua gan cam bien roi");
+  lcd.drawString(footerText, 120, 304);
+  lcd.endWrite();
+}
+
+void handleTouch() {
+  uint16_t tx = 0, ty = 0;
+  if (!lcd.getTouch(&tx, &ty)) return;
+  if (millis() - g_lastTouchMs < 280UL) return;
+  g_lastTouchMs = millis();
+
+  Serial.printf("[TOUCH] x=%u, y=%u\n", tx, ty);
+
+  if (BTN_LIGHT.contains(tx, ty)) {
+    g_lightOn = !g_lightOn;
+    g_mode = "MANUAL";
+    halApplyActuators(g_lightOn, g_fanOn);
+    updateStatusRgb();
+    publishState("touch");
+    g_needsRedraw = true;
+  } else if (BTN_FAN.contains(tx, ty)) {
+    g_fanOn = !g_fanOn;
+    g_mode = "MANUAL";
+    halApplyActuators(g_lightOn, g_fanOn);
+    updateStatusRgb();
+    publishState("touch");
+    g_needsRedraw = true;
+  } else if (BTN_MODE.contains(tx, ty)) {
+    g_mode = (g_mode == "AUTO") ? "MANUAL" : "AUTO";
+    publishState("touch");
+    g_needsRedraw = true;
+  } else if (BTN_TEST.contains(tx, ty)) {
+#if USE_MOCK_SENSORS
+    halTriggerOverTempTest();
+    Serial.println("[DEMO] Kich hoat gia lap qua nhiet (+5.5C trong 12s)");
+    g_lastSensorMs = 0; // Ep doc va cap nhat ngay lap tuc
+#else
+    fetchInitialConfig();
+    publishState("sync");
+    g_needsRedraw = true;
+#endif
+  }
+}
+
+void updateAutoLogic() {
+  if (g_mode != "AUTO" || !g_lastReading.valid) return;
+
+  if (g_lastReading.hasPir && g_lastReading.motion == 1) {
+    g_lastMotionSeenMs = millis();
+  }
+
+  bool nextFan = g_lastReading.hasTempHumid
+                   ? (g_lastReading.temp >= g_tempThreshold)
+                   : g_fanOn;
+  bool presenceActive = g_lastReading.hasPir &&
+                        ((g_lastReading.motion == 1) ||
+                         (millis() - g_lastMotionSeenMs < (unsigned long)g_pirTimeoutSec * 1000UL));
+  bool nextLight = (g_lastReading.hasLux && g_lastReading.hasPir)
+                     ? (presenceActive && (g_lastReading.lux < g_luxThreshold))
+                     : g_lightOn;
+
+  if (nextFan != g_fanOn || nextLight != g_lightOn) {
+    g_fanOn = nextFan;
+    g_lightOn = nextLight;
+    halApplyActuators(g_lightOn, g_fanOn);
+    updateStatusRgb();
+    publishState("auto");
+    g_needsRedraw = true;
+  }
+}
+
+// ============================================================================
+// 5. SETUP & LOOP
+// ============================================================================
+void setup() {
+  Serial.begin(115200);
+  delay(800);
+
+  // Tat mach khuech dai loa ES8311 luc khoi dong (PA_EN muc HIGH = mute)
+  pinMode(PIN_AUDIO_PA_EN, OUTPUT);
+  digitalWrite(PIN_AUDIO_PA_EN, HIGH);
+
+  halInitActuators();
+  runHardwareSelfTest();
+
+  lcd.init();
+  lcd.setRotation(0); // Man hinh doc 240x320
+  lcd.setBrightness(220);
+
+  setupNetwork();
+  g_lastMotionSeenMs = millis();
+  updateStatusRgb();
+  drawDashboard();
+}
+
+void loop() {
+  maintainMqtt();
+  handleTouch();
+
+  if (mqttClient.connected() && !g_lastReading.hasTempHumid &&
+      (millis() - g_lastHeartbeatMs >= 5000UL)) {
+    g_lastHeartbeatMs = millis();
+    publishState("heartbeat");
+  }
+
+  if (g_lastSensorMs == 0 || (millis() - g_lastSensorMs >= 3000UL)) {
+    g_lastSensorMs = millis();
+    g_lastReading = halReadSensors();
+    updateAutoLogic();
+    updateStatusRgb();
+    publishTelemetry();
+    publishAlertIfNeeded();
+    g_needsRedraw = true;
+  }
+
+  if (g_needsRedraw) {
+    g_needsRedraw = false;
+    drawDashboard();
+  }
+
+  delay(15);
+}

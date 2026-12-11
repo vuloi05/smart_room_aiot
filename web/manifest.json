@@ -1,0 +1,17 @@
+{
+  "name": "Phòng thông minh — ES3C28P",
+  "short_name": "Smart Room",
+  "description": "Bảng điều khiển phòng thông minh AIoT tự chủ nội bộ (IT4735)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#f4f5f7",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
