@@ -1,126 +1,190 @@
 {
   "project": "Smart Room Control Panel (AIoT) — ES3C28P",
   "course": "IT4735 — IoT và Ứng dụng (HUST)",
-  "updatedAt": "2026-12-12",
+  "updatedAt": "2026-12-19",
   "sources": [
-    "docs/IT4735_IoT va Ung dung_v2026_Ch3.pdf (225 trang — Ưu tiên cho Chương 3)",
-    "docs/it4735_iot_va_ung_dung_v2025_16.1m.pdf (349 trang — Chương 1, 2, 4, 5)",
+    "docs/IT4735_IoT va Ung dung_v2026_Ch1.pdf (85 trang — Chương 1, bản cập nhật 2026)",
+    "docs/IT4735_IoT va Ung dung_v2026_Ch2.pdf (81 trang — Chương 2, bản cập nhật 2026)",
+    "docs/IT4735_IoT va Ung dung_v2026_Ch3.pdf (225 trang — Chương 3, bản cập nhật 2026)",
+    "docs/IT4735_IoT va Ung dung_v2026_Ch4.pdf (75 trang — Chương 4, bản cập nhật 2026)",
+    "docs/it4735_iot_va_ung_dung_v2025_16.1m.pdf (349 trang — Chương 5 và tham chiếu chéo)",
     "docs/Môi trường lập trình VS Code + Platform.pdf (7 trang — Cài đặt VS Code + PlatformIO + Wokwi)"
   ],
   "chapters": [
     {
       "id": "ch1",
       "title": "Chương 1. Tổng quan về IoT",
-      "sourceDoc": "v2025 (tr. 5–59)",
+      "sourceDoc": "v2026_Ch1 (85 trang)",
       "isCoreProgramming": false,
       "items": [
         {
           "id": "ch1-arch",
           "section": "1.1 – 1.2",
           "title": "Kiến trúc phân tầng hệ thống IoT (Thiết bị – Truyền thông – Xử lý – Ứng dụng)",
-          "slideRef": "v2025 tr. 6–22",
+          "slideRef": "v2026_Ch1 tr. 6–23",
           "status": "exact",
-          "implementation": "Hệ thống tách rõ 4 tầng: Cảm biến/Chấp hành + ESP32-S3 (`firmware/`) → Wi-Fi/MQTT/HTTP (`Mosquitto`) → Xử lý & Lưu trữ (`server/` + `MongoDB`) → Trực quan & Điều khiển (`web/`).",
-          "difference": "Không khác về kiến trúc; bám sát sơ đồ 3–4 khối giảng viên vẽ trên lớp.",
-          "defenseNote": "Trình bày rõ tách tầng qua `docs/CONTRACT.md` giúp 3 thành viên làm việc song song không xung đột."
+          "implementation": "Hệ thống tách rõ 4 tầng: Cảm biến/Chấp hành + 2 nút ESP32 (`firmware/`) → Wi-Fi/MQTT/HTTP (`Mosquitto`) → Xử lý & Lưu trữ (`server/` + `MongoDB`) → Trực quan & Điều khiển (`web/`), đáp ứng mô hình ITU-T (tr. 21) và 4 trụ cột 4C: Connections, Collection, Computation, Creation (tr. 23).",
+          "difference": "Không khác về kiến trúc; bám sát sơ đồ phân tầng và 4 trụ cột 4C trong slide 2026.",
+          "defenseNote": "Trình bày rõ tách tầng qua `docs/CONTRACT.md` và liên hệ trực tiếp 4 trụ cột 4C (tr. 23): kết nối Wi-Fi/MQTT → thu thập cảm biến → Rule Engine/Voice AI → giao diện điều khiển & tự động hóa phòng thông minh."
         },
         {
           "id": "ch1-hw",
           "section": "1.3.1",
           "title": "Phần cứng IoT: vi điều khiển 32-bit tích hợp Wi-Fi/BLE",
-          "slideRef": "v2025 tr. 23–30",
+          "slideRef": "v2026_Ch1 tr. 25–31",
           "status": "adapted",
-          "implementation": "Dùng bo mạch `ESP32-S3 ES3C28P` (lõi kép Xtensa LX7 32-bit, 16MB Flash, 8MB PSRAM, màn hình cảm ứng 2.8\" FT6336G, mic+loa ES8311) thay cho kit ESP32 DevKit cơ bản.",
-          "difference": "Nâng cấp từ ESP32 thường lên ESP32-S3 tích hợp sẵn màn hình HMI và âm thanh tại chỗ.",
-          "defenseNote": "Giải thích lợi thế dùng bảng điều khiển gắn tường thực tế vừa hiển thị tại phòng vừa hỗ trợ giọng nói."
+          "implementation": "Mô hình 2 nút không dây: Nút 1 dùng `ESP32-S3 ES3C28P` (màn hình cảm ứng 2.8\" FT6336G, mic+loa ES8311, đã thiết kế xong vỏ 3D SolidCraft có khoang loa 4028 & pin LiPo 3.7V); Nút 2 dùng bo `ESP32-D0WD-V3` (`/dev/ttyUSB0`, 4MB Flash) phụ trách cảm biến môi trường & Relay điều khiển đèn/quạt.",
+          "difference": "Nâng cấp từ 1 kit ESP32 đơn lẻ lên mô hình 2 nút tách biệt (HMI trung tâm + node cảm biến/chấp hành) có vỏ in 3D hoàn chỉnh.",
+          "defenseNote": "Giải thích lợi thế tách 2 nút: tránh nhiệt từ ES3C28P/sạc pin làm sai lệch đo nhiệt độ, không phải kéo bó dây cảm biến lên màn hình treo tường."
         },
         {
           "id": "ch1-analytics",
-          "section": "1.3.3",
+          "section": "1.3.4",
           "title": "Phân tích và xử lý dữ liệu trong IoT (cảnh báo ngưỡng & tự động hóa)",
-          "slideRef": "v2025 tr. 34",
+          "slideRef": "v2026_Ch1 tr. 35",
           "status": "exact",
-          "implementation": "Backend `server/src/index.js` kiểm tra vượt ngưỡng nhiệt độ kèm cooldown 30s để tạo cảnh báo, đồng thời ESP32 xử lý logic AUTO điều khiển đèn/quạt theo ngưỡng nhiệt độ, ánh sáng và PIR.",
-          "difference": "Có bổ sung module phân tích ý định câu lệnh giọng nói tiếng Việt trong `server/src/voiceService.js`.",
-          "defenseNote": "Nhấn mạnh việc kết hợp xử lý luật ngưỡng thời gian thực với điều khiển ngữ nghĩa AIoT."
+          "implementation": "Đã tách mô-đun `server/src/ruleEngine.js` xử lý luật ngưỡng (hỗ trợ `Create Alarm`, `Acknowledge`, tự động `Clear Alarm` có hysteresis 0.5°C, cooldown 30s), kết hợp `server/src/voiceService.js` nâng cấp phân tích tiếng Việt đa mệnh đề/kịch bản/hỏi-đáp CSDL MongoDB.",
+          "difference": "Bổ sung năng lực phân tích ngữ nghĩa câu lệnh giọng nói tiếng Việt và phản hồi TTS bên cạnh xử lý ngưỡng thời gian thực.",
+          "defenseNote": "Nhấn mạnh giá trị chuyển dữ liệu thô thành hành động (tr. 11 & 35) thông qua Rule Engine + trợ lý giọng nói AIoT."
         },
         {
           "id": "ch1-sovereignty",
-          "section": "1.3.4 & 1.5",
+          "section": "1.3.5 & 1.5",
           "title": "Tự chủ dữ liệu & tránh phụ thuộc nền tảng đám mây công cộng",
-          "slideRef": "v2025 tr. 35, 53–58",
+          "slideRef": "v2026_Ch1 tr. 36, 70–75",
           "status": "exact",
-          "implementation": "Tất cả thành phần (`Mosquitto`, `MongoDB`, `Node.js`, `Web`) chạy hoàn toàn nội bộ bằng Docker trên máy riêng, không đẩy telemetry cảm biến ra Cloud bên thứ 3.",
-          "difference": "Khớp yêu cầu doanh nghiệp bảo mật dữ liệu nội bộ.",
-          "defenseNote": "Giải thích rõ nếu cần chạy 24/7 chỉ cần đưa Docker Compose lên máy chủ riêng của tổ chức chứ không dùng AWS/Azure IoT Hub."
+          "implementation": "Toàn bộ thành phần (`Mosquitto`, `MongoDB`, `Node.js`, `Web`) tự triển khai on-premise bằng Docker trên máy riêng (`tuf15`), truy cập từ xa qua đường hầm VPN mã hóa WireGuard (`Tailscale`), không đẩy telemetry cảm biến ra Cloud bên thứ 3.",
+          "difference": "Khớp yêu cầu doanh nghiệp bảo mật dữ liệu nội bộ và xử lý thách thức quyền riêng tư/phụ thuộc nhà cung cấp (mục 1.5).",
+          "defenseNote": "Giải thích rõ nếu cần chạy 24/7 chỉ cần đưa Docker Compose lên máy chủ riêng của tổ chức chứ không phụ thuộc AWS/Azure IoT Hub."
+        },
+        {
+          "id": "ch1-standards",
+          "section": "1.3.6",
+          "title": "Hệ sinh thái tiêu chuẩn IoT & tránh phụ thuộc nhà cung cấp (vendor lock-in)",
+          "slideRef": "v2026_Ch1 tr. 37–42",
+          "status": "exact",
+          "implementation": "Hệ thống sử dụng toàn bộ giao thức & chuẩn mở phổ biến: IEEE 802.11 (Wi-Fi), OASIS MQTT 3.1.1 (ISO/IEC 20922), IETF HTTP/REST, WebSocket (RFC 6455), TLS, JWT (RFC 7519).",
+          "difference": "Không dùng giao thức độc quyền; đảm bảo khả năng tương tác và thay thế độc lập từng thành phần.",
+          "defenseNote": "Dùng đúng 4 câu hỏi đánh giá tiêu chuẩn hóa ở slide tr. 42 khi thuyết minh lý do chọn MQTT/HTTP/JSON/MongoDB thay vì nền tảng đóng."
+        },
+        {
+          "id": "ch1-economics",
+          "section": "1.6",
+          "title": "Bài toán kinh tế dự án IoT (CapEx, OpEx, TCO 5 năm & phân tích độ nhạy)",
+          "slideRef": "v2026_Ch1 tr. 76–84",
+          "status": "todo",
+          "priority": "high",
+          "implementation": "Chưa lập bảng dự toán CapEx, OpEx, TCO 5 năm và phân tích độ nhạy (ít nhất 2 kịch bản) trong báo cáo đồ án.",
+          "difference": "Slide tr. 84 quy định rõ đây là yêu cầu bắt buộc ở mức tối thiểu trong đồ án môn học; cần đưa số liệu khảo sát thực tế có ghi rõ nguồn (báo giá Hshop.vn, ES3C28P, vỏ 3D, linh kiện phụ và OpEx điện năng/bảo trì; phí Cloud = 0đ do tự host).",
+          "defenseNote": "Lập bảng so sánh 2 kịch bản tiết kiệm điện (ví dụ tự động tắt đèn/quạt/điều hòa khi vắng người theo kịch bản cơ sở vs thận trọng) để tính thời gian hoàn vốn."
         }
       ]
     },
     {
       "id": "ch2",
       "title": "Chương 2. Các công nghệ IoT",
-      "sourceDoc": "v2025 (tr. 61–189)",
+      "sourceDoc": "v2026_Ch2 (81 trang)",
       "isCoreProgramming": false,
       "items": [
         {
           "id": "ch2-sensors",
           "section": "2.1",
-          "title": "Cảm biến & cơ cấu chấp hành (Nhiệt độ/Độ ẩm, Ánh sáng, PIR, Relay)",
-          "slideRef": "v2025 tr. 62–81",
+          "title": "Cảm biến, cơ cấu chấp hành & mô hình phân tách thiết bị (mục 2.1.6)",
+          "slideRef": "v2026_Ch2 tr. 3–24",
           "status": "adapted",
-          "implementation": "Đã tách lớp trừu tượng phần cứng `firmware/src/hal_sensors.h`, có đèn RGB IO42 và driver màn hình/touch thật; tạm bật `USE_MOCK_SENSORS = 1` sinh dữ liệu môi trường & nút TEST +5C do chưa nối cảm biến ngoài.",
-          "difference": "Chưa lắp module vật lý `SHT30/BME280`, `BH1750`, `PIR`, `Relay` bên ngoài nên cảm biến môi trường đang chạy qua HAL giả lập.",
-          "defenseNote": "Lưu ý đã phát hiện xung đột địa chỉ I2C `0x38` của cảm ứng `FT6336G` nên chọn `SHT30 (0x44)` hoặc `BME280 (0x76)` thay vì `AHT20`."
+          "implementation": "Đã tách lớp trừu tượng phần cứng `firmware/src/hal_sensors.h` và tắt dữ liệu giả (`USE_MOCK_SENSORS = 0`, hiển thị trung thực 'Chưa có dữ liệu' khi chưa gắn cảm biến). Đã kiểm tra bo phụ `ESP32-D0WD-V3` (`/dev/ttyUSB0`) và chốt danh sách mua cảm biến thật trên Hshop.vn (`SHT30-IIC`, `BH1750`, `PIR HC-SR501`, `2 Relay Opto 5V`).",
+          "difference": "Chưa đấu nối cảm biến vật lý vào bo phụ (đang đặt hàng); áp dụng mô hình đa nút ở mục 2.1.6: Nút 1 (`ES3C28P`) làm HMI hiển thị/cảm ứng/âm thanh, Nút 2 (`ESP32-D0WD-V3`) gom cụm cảm biến + Relay đèn/quạt (+ dự kiến IR điều hòa).",
+          "defenseNote": "Lưu ý kỹ thuật chọn cảm biến theo 5 tiêu chí (tr. 7–13) và phát hiện xung đột địa chỉ I2C `0x38` giữa `AHT20` và chip cảm ứng `FT6336G`, nên chọn `SHT30 (0x44)` + `BH1750 (0x23)`."
         },
         {
           "id": "ch2-wifi",
-          "section": "2.2",
-          "title": "Chuẩn truyền thông không dây Wi-Fi 2.4 GHz",
-          "slideRef": "v2025 tr. 86",
+          "section": "2.2.4 & 2.2.11",
+          "title": "Chuẩn truyền thông không dây Wi-Fi 2.4 GHz & ma trận lựa chọn chuẩn",
+          "slideRef": "v2026_Ch2 tr. 29, 45–47",
           "status": "exact",
-          "implementation": "Mạch ESP32-S3 ES3C28P đã kết nối thực tế thành công vào Wi-Fi 2.4 GHz (TP-Link_247E), đồng bộ MQTT hai chiều với máy chủ LAN (độ trễ xác nhận lệnh 79–144 ms).",
-          "difference": "Không khác; cấu hình thông số mạng tách riêng trong `firmware/src/secrets.h` (bị bỏ qua bởi `.gitignore`).",
-          "defenseNote": "Giải thích băng tần Wi-Fi 2.4 GHz của ESP32-S3 phù hợp thông lượng bản tin MQTT, REST và luồng âm thanh."
+          "implementation": "Mạch `ESP32-S3 ES3C28P` đã kết nối thực tế ổn định vào Wi-Fi 2.4 GHz (`TP-Link_247E`), đồng bộ MQTT hai chiều với máy chủ LAN (độ trễ xác nhận lệnh 79–144 ms). Cấu hình mạng tách riêng trong `firmware/src/secrets.h` (gitignored).",
+          "difference": "Không khác; phù hợp băng thông MQTT, REST và luồng âm thanh trong nhà.",
+          "defenseNote": "Theo khuyến nghị slide tr. 47: trình bày 6 câu hỏi sàng lọc ràng buộc (tr. 45) trước (khoảng cách < 20 m trong phòng, có nguồn 5V, truyền realtime hai chiều + giọng nói, ít node, tự chủ hạ tầng) rồi mới kết luận chọn Wi-Fi 2.4 GHz."
         },
         {
           "id": "ch2-comm-alt",
-          "section": "2.2 (Khác)",
-          "title": "Các chuẩn mạng không dây khác (BLE, ZigBee, 6LoWPAN, LoRaWAN, GSM/4G)",
-          "slideRef": "v2025 tr. 82–91",
+          "section": "2.2.1–2.2.3, 2.2.5–2.2.10",
+          "title": "Các chuẩn mạng không dây khác (RFID/NFC, BLE, Zigbee, 6LoWPAN, Thread, Matter, LPWAN, GSM)",
+          "slideRef": "v2026_Ch2 tr. 25–44",
           "status": "not_applicable",
-          "implementation": "Không sử dụng trong bài toán phòng thông minh trong nhà có sẵn Wi-Fi.",
-          "difference": "Ngoài phạm vi đề tài vì tất cả node đặt trong phòng học/phòng ở dùng Wi-Fi trực tiếp.",
-          "defenseNote": "Nêu ngắn gọn tiêu chí chọn Wi-Fi thay vì LoRa/ZigBee: trong nhà có Wi-Fi sẵn, không cần gateway trung gian và đủ băng thông cho âm thanh."
+          "implementation": "Không sử dụng trong bài toán phòng thông minh trong nhà có sẵn Wi-Fi và nguồn điện lưới 5V.",
+          "difference": "Ngoài phạm vi đề tài vì cả 2 nút đều đặt trong phòng có Wi-Fi sẵn; không cần gateway Zigbee/LoRaWAN hay thuê bao di động NB-IoT/LTE-M (lưu ý lộ trình tắt sóng 2G/GSM hết 15/9/2026 ở tr. 30 & 40).",
+          "defenseNote": "Sẵn sàng nêu lý do loại từng nhóm theo ma trận quyết định (tr. 46–47): LPWAN (AS923-2) trễ chiều xuống lớn không hợp điều khiển tức thì; Zigbee/Thread cần thêm border router/gateway."
         },
         {
           "id": "ch2-http",
           "section": "2.3.1",
-          "title": "Giao thức tầng ứng dụng HTTP / REST (JSON body)",
-          "slideRef": "v2025 tr. 94–123",
+          "title": "Giao thức tầng ứng dụng HTTP / REST (phương thức & mã trạng thái 2xx/4xx/5xx)",
+          "slideRef": "v2026_Ch2 tr. 51–53",
           "status": "exact",
-          "implementation": "Dùng cho lấy cấu hình khởi động (`GET /api/config`), truy vấn lịch sử/lệnh giọng nói/đồng bộ lô trên Web và ESP32.",
+          "implementation": "Dùng cho lấy cấu hình khởi động (`GET /api/config`), truy vấn lịch sử/lệnh giọng nói/đồng bộ lô (`POST /api/telemetry/batch`) trên Web và ESP32; trả mã chuẩn `200`, `401`, `404`, `503`.",
           "difference": "Không khác về nguyên lý.",
-          "defenseNote": "Phân tách đúng vai trò: HTTP dùng cho cấu hình, truy vấn lịch sử và lệnh giọng nói; MQTT dùng cho telemetry và trạng thái."
+          "defenseNote": "Nhấn mạnh quy tắc phân biệt lỗi `4xx` (lỗi cấu hình/xác thực — không retry mù) vs `5xx` (lỗi tạm thời — thử lại giãn cách tăng dần) ở slide tr. 52."
         },
         {
           "id": "ch2-mqtt",
           "section": "2.3.2",
-          "title": "Giao thức tầng ứng dụng MQTT (Publish/Subscribe qua Broker)",
-          "slideRef": "v2025 tr. 124–152",
+          "title": "Giao thức tầng ứng dụng MQTT (Pub/Sub, QoS 0/1/2, Keep-Alive & LWT)",
+          "slideRef": "v2026_Ch2 tr. 54–59",
           "status": "exact",
-          "implementation": "Dùng `eclipse-mosquitto:2` làm Broker trung gian cho 4 topic `room/telemetry`, `room/state`, `room/command`, `room/alert` với payload JSON.",
-          "difference": "Không khác về mô hình Pub/Sub.",
-          "defenseNote": "Giải thích rõ ưu điểm MQTT 2 chiều độ trễ thấp khi đồng bộ tức thời giữa màn hình ESP32 và Web."
+          "implementation": "Dùng `eclipse-mosquitto:2` (cổng MQTTS `8883` + mTLS) làm Broker trung gian cho topic phân cấp `smartroom/<deviceId>/{telemetry,state,cmd,alert,meta}` với payload JSON `schemaVersion: 1`, lệnh điều khiển `QoS 1` kèm `cmdId` khử trùng lặp, heartbeat 5s và Last Will and Testament (LWT) tự báo `online: false` khi đứt kết nối bất thường.",
+          "difference": "Không khác; đã hoàn thiện cả QoS 1 và khử trùng `cmdId` theo slide tr. 58.",
+          "defenseNote": "Giải thích rõ gói tin `PINGREQ/PINGRESP` duy trì keep-alive, cơ chế LWT chỉ phát khi client rớt đột ngột (tr. 59) và khử trùng `cmdId` khi dùng QoS 1 (tr. 58)."
         },
         {
           "id": "ch2-amqp",
-          "section": "2.3.3",
-          "title": "Giao thức hàng đợi AMQP (RabbitMQ)",
-          "slideRef": "v2025 tr. 153–178",
+          "section": "2.3.3 – 2.3.4, 2.3.6",
+          "title": "Các giao thức thay thế: AMQP (RabbitMQ), CoAP (UDP) và MQTT-SN",
+          "slideRef": "v2026_Ch2 tr. 60–65, 67",
           "status": "not_applicable",
-          "implementation": "Không sử dụng RabbitMQ/AMQP.",
-          "difference": "Đề tài chọn MQTT cho tầng thiết bị (nhẹ hơn trên ESP32) và không có bài toán phân phối hàng đợi đa dịch vụ phức tạp.",
-          "defenseNote": "Sẵn sàng nêu so sánh MQTT (Pub/Sub gọn nhẹ cho MCU) vs AMQP (Exchange + Queue cho tích hợp backend doanh nghiệp)."
+          "implementation": "Không sử dụng RabbitMQ/AMQP (4 loại exchange), CoAP (CON/NON/Observe) hay MQTT-SN.",
+          "difference": "Đề tài chọn MQTT cho tầng thiết bị (nhẹ hơn trên ESP32, xuyên NAT/LAN ổn định qua TCP) và không cần hàng đợi doanh nghiệp phức tạp hay mạng phi TCP/IP.",
+          "defenseNote": "Dẫn bảng so sánh (tr. 50 & 65) để giải thích lý do chọn MQTT + HTTP + WebSocket thay vì AMQP/CoAP/MQTT-SN."
+        },
+        {
+          "id": "ch2-websocket",
+          "section": "2.3.5",
+          "title": "Giao thức WebSocket (RFC 6455) đẩy dữ liệu thời gian thực lên giao diện Web",
+          "slideRef": "v2026_Ch2 tr. 66",
+          "status": "exact",
+          "implementation": "Dùng thư viện `ws` tại `/ws?token=<JWT>` (được `tailscale serve` bọc `wss://` khi truy cập từ xa) để Server chủ động đẩy telemetry, state, alert và log giọng nói tức thì lên biểu đồ Web thay cho HTTP polling; không chạy WebSocket trực tiếp trên vi điều khiển ESP32.",
+          "difference": "Khớp đúng vị trí kiến trúc khuyến nghị ở slide tr. 66 (WebSocket ở tầng giao diện người dùng, MQTT ở tầng vi điều khiển).",
+          "defenseNote": "Giải thích vì sao không dùng WebSocket thẳng trên ESP32: duy trì kết nối TCP+TLS thường trực tốn tài nguyên hơn MQTT."
+        },
+        {
+          "id": "ch2-data-encoding-ts",
+          "section": "2.4.1 – 2.4.2",
+          "title": "Định dạng mã hóa dữ liệu (JSON vs CBOR/Protobuf) & dấu thời gian UTC",
+          "slideRef": "v2026_Ch2 tr. 70–73",
+          "status": "exact",
+          "implementation": "Dùng JSON tự mô tả (`schemaVersion: 1`) thống nhất giữa ESP32, Mosquitto, Node.js và Web; firmware `ES3C28P` đã đồng bộ thời gian thực qua NTP (`configTime(0, 0, ...)`) và gán `ts` chuẩn UTC epoch giây trực tiếp tại thiết bị trước khi gửi telemetry/state/alert và bắt tay TLS; MongoDB lưu UTC và đổi giờ địa phương tại Web.",
+          "difference": "Không khác; đã giải quyết triệt để rủi ro gán `ts` tại Server khi gửi bù (slide tr. 73).",
+          "defenseNote": "Trình bày bảng so sánh dung lượng JSON (58B) vs CBOR (38–47B) vs Protobuf (18–26B) (tr. 72) và lý do chọn JSON + NTP UTC cho mạng Wi-Fi trong nhà."
+        },
+        {
+          "id": "ch2-topic-schema",
+          "section": "2.4.3",
+          "title": "Bốn nguyên tắc đặt tên chủ đề MQTT & lược đồ dữ liệu đo xa",
+          "slideRef": "v2026_Ch2 tr. 74",
+          "status": "exact",
+          "implementation": "Đã nâng cấp toàn bộ Server, `mock_esp32.js`, firmware `ES3C28P` và `docs/CONTRACT.md` sang topic phân cấp kèm `deviceId` bất biến: `smartroom/<deviceId>/telemetry`, `/state`, `/cmd`, `/alert`, `/meta` cùng trường phiên bản lược đồ `schemaVersion: 1` (Server vẫn giữ fallback subscribe `room/*` trong lúc chuyển đổi thiết bị cũ).",
+          "difference": "Không khác; bám sát cả 4 nguyên tắc đặt tên topic và phiên bản hóa lược đồ ở slide tr. 74.",
+          "defenseNote": "Nêu đúng 4 nguyên tắc slide tr. 74: phân cấp tổng quát→cụ thể, tách topic theo loại thông tin, không nhét giá trị vào topic, dùng ID bất biến."
+        },
+        {
+          "id": "ch2-power-budget",
+          "section": "2.5",
+          "title": "Ngân sách năng lượng & tính toán tuổi thọ pin (kèm hệ số suy giảm 0.7–0.8)",
+          "slideRef": "v2026_Ch2 tr. 75–81",
+          "status": "exact",
+          "implementation": "Đã lập bảng tính ngân sách năng lượng đầy đủ trong `docs/POWER_BUDGET.md` cho Nút 1 (`ES3C28P` + pin LiPo `103450` 3.7V 2000 mAh, 3 kịch bản tải 75/140/320 mA với độ nhạy η = 0.70–0.80, đạt ~10.7 giờ ở màn hình sáng liên tục) và Nút 2 (`ESP32-D0WD-V3` + 2 Relay 5V đỉnh ~300 mA → cấp Adapter 5V/2A).",
+          "difference": "Không khác; áp dụng đúng công thức `T ≈ (C × η) / I` và phân tích độ nhạy ở slide tr. 76–81.",
+          "defenseNote": "Liên hệ trực tiếp lựa chọn nguồn chính USB-C 5V, pin dự phòng `103450` và vật liệu in vỏ PETG (chịu nhiệt sạc 62 °C)."
         }
       ]
     },
@@ -197,8 +261,8 @@
           "title": "Lập trình GPIO, UART/Serial, SPI, I2C và giao tiếp cảm biến",
           "slideRef": "v2026_Ch3 tr. 98–102, 107",
           "status": "adapted",
-          "implementation": "Đã giao tiếp thành công USB CDC Serial (`115200`), RGB LED `IO42`, quét I2C (`0x18` ES8311, `0x38` FT6336G), màn hình SPI `ILI9341V`; chưa gắn cảm biến ngoài (đang dùng `hal_sensors.h`).",
-          "difference": "Dùng màn hình cảm ứng SPI 2.8\" (`LovyanGFX`) thay cho LCD1602 I2C; cảm biến môi trường tạm mô phỏng qua HAL.",
+          "implementation": "Đã giao tiếp thành công USB CDC Serial (`115200`), RGB LED `IO42`, quét I2C (`0x18` ES8311, `0x38` FT6336G), màn hình SPI `ILI9341V`; đã chuyển `USE_MOCK_SENSORS = 0` trong `board_pins.h` để hiển thị trung thực khi chưa gắn cảm biến ngoài và sẵn sàng nối nút 2 `ESP32-D0WD-V3`.",
+          "difference": "Dùng màn hình cảm ứng SPI 2.8\" (`LovyanGFX`) thay cho LCD1602 I2C; cảm biến môi trường thật đang đặt hàng để lắp sang nút 2 `ESP32-D0WD-V3`.",
           "defenseNote": "Mở log Serial tự kiểm tra lúc boot để chứng minh ESP32-S3 nhận đủ Flash, PSRAM và quét I2C thật."
         },
         {
@@ -381,8 +445,8 @@
           "title": "Ba mức kiểm thử hệ thống IoT (Thành phần, Tích hợp, Điều kiện bất lợi)",
           "slideRef": "v2026_Ch3 tr. 223",
           "status": "adapted",
-          "implementation": "Đã tách `hal_sensors.h` + `mock_esp32.js` để kiểm thử tích hợp đường đi MQTT → Server → MongoDB → Web không cần chờ cảm biến thật.",
-          "difference": "Đã có kiểm thử tích hợp thủ công; chưa viết bộ kiểm thử đơn vị tự động (nhất là cho `voiceService.js` và logic ngưỡng) và chưa có bài test điều kiện bất lợi (rớt mạng/reconnect).",
+          "implementation": "Đã tách `hal_sensors.h` + `mock_esp32.js` để kiểm thử tích hợp MQTT → Server → MongoDB → Web, đồng thời đã chạy bộ kiểm thử đơn vị 12/12 case và kiểm thử tích hợp E2E 8/8 case trên phần cứng thật cho `voiceService.js`.",
+          "difference": "Đã có unit test cho Voice AI và test tích hợp phần cứng `ES3C28P`; chưa tự động hóa kiểm thử điều kiện bất lợi (rớt mạng/reconnect/dữ liệu lỗi định dạng).",
           "defenseNote": "Chỉ rõ vai trò của `server/tools/mock_esp32.js` khớp đúng gợi ý 'thiết bị giả lập bằng chương trình' ở Slide tr. 223."
         },
         {
@@ -412,59 +476,101 @@
     {
       "id": "ch4",
       "title": "Chương 4. An toàn và Bảo mật IoT",
-      "sourceDoc": "v2025 (tr. 292–313)",
+      "sourceDoc": "v2026_Ch4 (75 trang)",
       "isCoreProgramming": false,
       "items": [
         {
-          "id": "ch4-web-api",
-          "section": "4.3 (I1, I6)",
-          "title": "Bảo mật giao diện Web & Cloud/Server API (chống XSS, giới hạn payload)",
-          "slideRef": "v2025 tr. 303–304",
-          "status": "exact",
-          "implementation": "Đã triển khai đầy đủ xác thực người dùng bằng JWT HS256 và mật khẩu băm `scrypt` có salt (`server/src/auth.js`), bảo vệ toàn bộ REST API điều khiển & WebSocket `/ws`, chống XSS bằng `escapeHtml()`, giới hạn payload `3mb`, và chặn điều khiển khi thiết bị ngoại tuyến.",
-          "difference": "Đáp ứng trực tiếp yêu cầu bảo vệ giao diện Web và API (OWASP IoT I1, I6).",
-          "defenseNote": "Thừa nhận phạm vi hiện tại dành cho mạng LAN phòng riêng; đề xuất thêm JWT cho API nếu mở rộng đa người dùng."
-        },
-        {
-          "id": "ch4-auth",
-          "section": "4.3 (I2, I8)",
-          "title": "Xác thực thiết bị/Broker & Quản lý cấu hình bí mật",
-          "slideRef": "v2025 tr. 303",
+          "id": "ch4-owasp-audit",
+          "section": "4.1 – 4.3",
+          "title": "Rà soát bảo mật theo OWASP IoT Top 10 – 2018 (I1–I10) & bài học sự cố Mirai",
+          "slideRef": "v2026_Ch4 tr. 4–31, 69–72",
           "status": "todo",
           "priority": "high",
-          "implementation": "Đã tách `secrets.h` và `.env` vào `.gitignore` (cung cấp `.example`), nhưng `infra/mosquitto/mosquitto.conf` đang để `allow_anonymous true` và chưa xác thực `ACCESS_TOKEN` cho thiết bị.",
-          "difference": "Mọi client trong LAN hiện có thể publish/subscribe vào broker không cần mật khẩu.",
-          "defenseNote": "Gắn liền với việc triển khai Device Provisioning và cấu hình password file cho Mosquitto."
+          "implementation": "Chưa lập báo cáo rà soát chính thức đủ 10 hạng mục I1–I10 trên hệ thống `smart_room_aiot` kèm ma trận mức độ nghiêm trọng × chi phí khắc phục (Bài tập 4.2).",
+          "difference": "Cần khắc phục rõ ít nhất 2 phát hiện trọng yếu: `I1` (mật khẩu mặc định `admin/smartroom2026` trong `auth.js` cần bắt buộc đổi lần đầu) và `I2`/`I7` (`Mosquitto` còn mở cổng `1883` không mã hóa / `allow_anonymous true`).",
+          "defenseNote": "Nhấn mạnh bài học sự cố Mirai (tr. 71–72): 6/10 rủi ro OWASP là quyết định thiết kế & vận hành chi phí thấp (đổi mật khẩu, đóng cổng thừa, bật TLS, lập danh sách tài sản)."
         },
         {
-          "id": "ch4-tls",
-          "section": "4.3 (I3, I4)",
-          "title": "Mã hóa kênh truyền (HTTPS / WSS / MQTTS)",
-          "slideRef": "v2025 tr. 303 & Ch3 tr. 209",
-          "status": "adapted",
-          "implementation": "Đã triển khai đường hầm mạng riêng ảo mã hóa đầu-cuối WireGuard qua Tailscale (tailnet only) kết hợp `tailscale serve` cấp chứng chỉ TLS thật cho HTTPS/WSS (`https://<host>.<tailnet>.ts.net/`) khi truy cập từ xa bằng điện thoại 4G; tầng MQTT nội bộ LAN vẫn dùng cổng 1883 giữa ESP32 và máy chủ nhà.",
-          "difference": "Bọc HTTPS/WSS + WireGuard VPN cho toàn bộ kênh truy cập từ xa (chặn hoàn toàn người lạ ngay tầng mạng, giữ 100% dữ liệu ở máy chủ tại nhà); chỉ còn kênh MQTT nội bộ LAN giữa ESP32-S3 và Mosquitto chưa bật MQTTS 8883.",
-          "defenseNote": "Dẫn Slide tr. 209: cổng không mã hóa dùng trong mạng thực hành nội bộ; khi triển khai thực tế cần Caddy/Nginx TLS + `WiFiClientSecure`."
-        },
-        {
-          "id": "ch4-privacy",
-          "section": "4.3 (I5)",
-          "title": "Bảo vệ quyền riêng tư & kiểm soát dữ liệu nội bộ",
-          "slideRef": "v2025 tr. 303",
+          "id": "ch4-jwt-rbac",
+          "section": "4.4.1",
+          "title": "Xác thực & phân quyền API bằng JWT (RFC 7519, HS256/RS256, 401 vs 403)",
+          "slideRef": "v2026_Ch4 tr. 33–39",
           "status": "exact",
-          "implementation": "Dữ liệu hiện diện (PIR), nhiệt độ, âm thanh và lịch sử sử dụng phòng lưu tại MongoDB cục bộ trên máy chủ riêng; bộ nhận diện giọng nói có chế độ rule offline (`voiceService.js`).",
-          "difference": "Nếu bật tùy chọn `GEMINI_API_KEY` thì dữ liệu giọng nói gửi lên Gemini API; mặc định để trống thì xử lý offline.",
-          "defenseNote": "Nhấn mạnh yếu tố on-premise giúp dữ liệu sinh hoạt và giọng nói trong phòng không bị đưa ra ngoài."
+          "implementation": "Đã hoàn thiện JWT HS256 (`server/src/auth.js`): kiểm tra chặt `alg`, `iss` (`smart-room-aiot`), `aud` (`smart-room-clients`), `tokenType` và `exp`; access token rút ngắn còn **1 giờ** kèm `POST /api/auth/refresh`; phân quyền RBAC 2 vai trò (`admin` / `viewer`, trả **`403 Forbidden`** khi `viewer` gọi API ghi/điều khiển); rate limit theo IP, lockout 5 lần sai/5 phút và cờ `mustChangePassword` buộc đổi mật khẩu mặc định.",
+          "difference": "Không khác; đáp ứng đầy đủ các tiêu chí kiểm thử xác thực/phân quyền ở slide tr. 36–39 & Bài tập 4.3.",
+          "defenseNote": "Giải thích rõ chữ ký JWT chỉ chống sửa đổi chứ Payload Base64Url không mã hóa (tr. 34), phân biệt `401` (chưa/sai danh tính) vs `403` (sai quyền)."
         },
         {
-          "id": "ch4-fw-phys",
-          "section": "4.3 (I9, I10)",
-          "title": "Bảo mật firmware ký số (Secure Boot/Signed OTA) & bảo mật vật lý",
-          "slideRef": "v2025 tr. 303 & Ch3 tr. 144",
+          "id": "ch4-totp-2fa",
+          "section": "4.4.2",
+          "title": "Xác thực hai lớp (2FA) bằng TOTP (RFC 6238, chu kỳ 30 giây, QR)",
+          "slideRef": "v2026_Ch4 tr. 40–44",
+          "status": "exact",
+          "implementation": "Đã cài đặt RFC 6238 TOTP thuần Node `crypto` (Base32 + HMAC-SHA1, chu kỳ 30s, 6 số, cửa sổ dung sai `±1`, mã hóa secret bằng AES-256-GCM trong MongoDB, chống phát lại `totpLastUsedStep` và lockout): `POST /api/auth/2fa/{setup,enable,verify,disable}` cùng giao diện bước 2 trong màn hình đăng nhập và modal **Bảo mật** trên Web.",
+          "difference": "Trả chuỗi khóa Base32 & URI chuẩn `otpauth://totp/...` để nạp trực tiếp vào Google/Microsoft Authenticator (chưa vẽ ảnh QR canvas tại chỗ nhưng tương thích 100% app Authenticator).",
+          "defenseNote": "Demo luồng đăng nhập 2 bước, kiểm tra chống phát lại mã đã dùng trong cùng chu kỳ 30 giây và lý do bảo vệ secret bằng AES-256-GCM."
+        },
+        {
+          "id": "ch4-tls-remote",
+          "section": "4.4.3.1 & 4.2.7",
+          "title": "Bảo mật kênh truy cập Web/App từ xa (HTTPS/WSS TLS & mạng riêng ảo VPN)",
+          "slideRef": "v2026_Ch4 tr. 16, 45",
+          "status": "exact",
+          "implementation": "Đã triển khai Tailscale WireGuard VPN (tailnet only) kết hợp `tailscale serve` cấp chứng thư TLS thật cho HTTPS/WSS (`https://<host>.<tailnet>.ts.net/`) khi điều khiển từ điện thoại 4G, không mở cổng dịch vụ nào ra Internet công cộng.",
+          "difference": "Không khác về nguyên lý Zero Trust ở slide tr. 16: vừa mã hóa đầu-cuối, vừa chặn quét cổng ngoài Internet (khắc phục trực tiếp I2, I7 và kịch bản 4.2.4, 4.2.7).",
+          "defenseNote": "Minh chứng bằng ảnh Safari 4G truy cập `https://` sạch sẽ, WebSocket nâng cấp lên `wss://` và kích hoạt được micro trên iOS."
+        },
+        {
+          "id": "ch4-mqtts-mtls",
+          "section": "4.4.3.2 – 4.4.3.7",
+          "title": "Bảo mật kênh MQTT bằng TLS 8883, CA nội bộ X.509 (SAN) & mTLS trên ESP32",
+          "slideRef": "v2026_Ch4 tr. 46–54",
+          "status": "exact",
+          "implementation": "Đã hoàn thành `infra/mosquitto/gen_certs.sh` tạo Internal CA X.509, Server Cert có đủ `SAN` (DNS + IP LAN/Tailscale), và Client Cert riêng cho `smartroom-server`, `es3c28p-01`, `esp32-sensor-01` (gitignored). Mosquitto đã đóng hẳn cổng `1883`/`9001`, chỉ mở **`8883`** với `require_certificate true`, `use_identity_as_username true`, `allow_anonymous false`. Server Node.js, `mock_esp32.js` và firmware `ES3C28P` (`WiFiClientSecure` + `configTime()` NTP, KHÔNG dùng `setInsecure()`) đều đã nâng cấp và kiểm thử 2 chiều mTLS.",
+          "difference": "Không khác; đã qua 2 phép thử bắt buộc (`mosquitto_pub` có cert PASS exit 0, không cert FAIL `tlsv13 alert certificate required`).",
+          "defenseNote": "Nhấn mạnh slide tr. 48 & 53: 3 lỗi dễ sai nhất đã tránh hết — khai báo đủ `SAN`, đồng bộ NTP trước bắt tay TLS và tuyệt đối không gọi `setInsecure()`."
+        },
+        {
+          "id": "ch4-lifecycle-asset",
+          "section": "4.4.4.1 & 4.3 (I5, I8)",
+          "title": "Bảo mật vòng đời thiết bị (6 giai đoạn), Danh sách tài sản & SBOM",
+          "slideRef": "v2026_Ch4 tr. 25, 28, 55, 60",
+          "status": "todo",
+          "priority": "medium",
+          "implementation": "Chưa lập bảng danh sách tài sản thiết bị tập trung (ID, MAC, vị trí lắp, phiên bản firmware, ngày cấp/hết hạn chứng thư) và tài liệu thành phần phần mềm (SBOM).",
+          "difference": "Cần ghi nhận đủ cả 2 nút (`es3c28p-01` và `esp32-sensor-01` MAC `3c:8a:1f:a8:44:10`), kèm quy trình thu hồi danh tính khi loại bỏ thiết bị (giai đoạn 6 — slide tr. 55) và danh mục thư viện `package.json`/`platformio.ini` (I5).",
+          "defenseNote": "Chứng minh quản lý thiết bị là bài toán vận hành (I4, I5, I8), không chỉ viết code cho chạy."
+        },
+        {
+          "id": "ch4-secure-ota-efuse",
+          "section": "4.4.4.2 – 4.4.4.5",
+          "title": "Khởi động an toàn (Secure Boot), mã hóa Flash (eFuse) & Secure Element",
+          "slideRef": "v2026_Ch4 tr. 56–59",
           "status": "not_applicable",
-          "implementation": "Không kích hoạt Secure Boot / Flash Encryption trên kit học tập để tránh khóa chết cổng nạp khi phát triển.",
-          "difference": "Ngoài phạm vi đồ án môn học vì đang nạp liên tục qua USB-JTAG.",
-          "defenseNote": "Nêu được nguyên lý cần Secure Boot + ký số firmware khi thương mại hóa."
+          "implementation": "Không ghi cầu chì điện tử eFuse (Secure Boot / Flash Encryption) và không gắn chip Secure Element trên 2 kit học tập.",
+          "difference": "Slide tr. 57 cảnh báo rõ ghi eFuse là thao tác KHÔNG THỂ ĐẢO NGƯỢC (dễ biến bo thành phế phẩm nếu mất khóa) và học phần không yêu cầu ghi eFuse.",
+          "defenseNote": "Trình bày rõ nguyên lý chống GHI (Secure Boot) vs chống ĐỌC (Flash Encryption) và 3 mức bảo vệ khóa riêng (tr. 59) trong hồ sơ thiết kế."
+        },
+        {
+          "id": "ch4-privacy-law",
+          "section": "4.3 (I6) & 4.5.4",
+          "title": "Bảo vệ dữ liệu cá nhân (Luật BVDLCN 2025) & Luật An ninh mạng 116/2025/QH15",
+          "slideRef": "v2026_Ch4 tr. 26, 66",
+          "status": "exact",
+          "implementation": "Dữ liệu hiện diện PIR, nhiệt độ, giọng nói và nhật ký được lưu 100% nội bộ tại MongoDB (on-premise); cả 3 collection `telemetry_logs`, `voice_logs`, `audit_logs` đều có **TTL index tự xóa sau 30 ngày**; đã bổ sung API xóa thủ công `DELETE /api/privacy/voice-logs` và `DELETE /api/privacy/my-data` (kèm nút trong modal **Bảo mật** trên Web, chỉ `admin`).",
+          "difference": "Không khác; đáp ứng quyền tự xóa dữ liệu cá nhân theo ETSI EN 303 645 (5.8, 5.11) và Luật BVDLCN 2025 (hiệu lực 01/01/2026).",
+          "defenseNote": "Chỉ rõ điểm hay hiểu sai ở slide tr. 66: dữ liệu hiện diện PIR/giọng nói gắn với hộ gia đình cụ thể chính là dữ liệu cá nhân cần bảo vệ."
+        },
+        {
+          "id": "ch4-compliance-checklist",
+          "section": "4.5.1 – 4.5.5",
+          "title": "Hồ sơ an toàn thông tin & Danh mục kiểm tra tối thiểu 12 mục bàn giao",
+          "slideRef": "v2026_Ch4 tr. 61–68",
+          "status": "todo",
+          "priority": "high",
+          "implementation": "Chưa lập chương Hồ sơ an toàn thông tin độc lập (6–8 trang) đối chiếu ETSI EN 303 645 (13 nhóm 5.1–5.13), NIST IR 8259A (6 năng lực) và hoàn thành đủ 12 mục bàn giao kèm bằng chứng.",
+          "difference": "Slide tr. 67–68 quy định đây là MỤC BẮT BUỘC trong báo cáo đồ án Chương 5 (mỗi mục đánh dấu: đã làm kèm bằng chứng / chưa làm / không áp dụng kèm lý do).",
+          "defenseNote": "Dùng trực tiếp 12 mục ở slide tr. 67–68 làm khung kiểm tra trước ngày bảo vệ đồ án (ưu tiên làm xong mật khẩu mặc định, MQTTS 8883, danh sách tài sản và API xóa dữ liệu cá nhân)."
         }
       ]
     },
@@ -480,9 +586,9 @@
           "title": "Quy trình nhóm 3 thành viên, thiết kế kiến trúc, chọn phần cứng & chuẩn giao tiếp",
           "slideRef": "v2025 tr. 315–316",
           "status": "exact",
-          "implementation": "Đã hoàn chỉnh tài liệu phân chia 3 thành viên (`README.md`), sơ đồ chân phần cứng (`docs/HARDWARE_PINOUT.md`), và hợp đồng MQTT/REST (`docs/CONTRACT.md`).",
-          "difference": "Thiết kế xong và đã hiện thực hóa thành khung code chạy được cho cả 3 nhánh.",
-          "defenseNote": "Minh họa tính chuyên nghiệp của nhóm bằng 2 tài liệu `CONTRACT.md` và `HARDWARE_PINOUT.md`."
+          "implementation": "Đã hoàn chỉnh tài liệu phân chia 3 thành viên (`README.md`), sơ đồ chân phần cứng (`docs/HARDWARE_PINOUT.md`), hợp đồng MQTT/REST (`docs/CONTRACT.md`) và thiết kế cơ khí vỏ 3D SolidCraft (`cad/`).",
+          "difference": "Thiết kế xong và đã hiện thực hóa thành khung code chạy được cho cả 3 nhánh cùng bộ file in 3D `.sc`/`.3mf`/`.stl`/`.step`.",
+          "defenseNote": "Minh họa tính chuyên nghiệp của nhóm bằng 2 tài liệu `CONTRACT.md` và `HARDWARE_PINOUT.md` kèm ảnh mặt cắt CAD 3D."
         },
         {
           "id": "ch5-smarthome",
@@ -490,9 +596,9 @@
           "title": "Bài toán Smart Home: Giám sát môi trường, điều khiển từ xa & tự động hóa ngưỡng",
           "slideRef": "v2025 tr. 319–320, 331–335",
           "status": "exact",
-          "implementation": "Đã chạy thông suốt các chức năng Smart Home cốt lõi: theo dõi nhiệt độ/độ ẩm/ánh sáng/PIR realtime, biểu đồ lịch sử, bật/tắt Đèn/Quạt, chuyển chế độ Tự động/Thủ công, cấu hình ngưỡng từ Web.",
-          "difference": "Chưa mở rộng quản lý đa phòng / đa người dùng (hiện tập trung sâu 1 phòng điều khiển bằng màn hình 2.8\" gắn tường).",
-          "defenseNote": "Khớp đúng chủ đề P2 trong Chương 5 và giao diện Web tối giản dễ sử dụng."
+          "implementation": "Đã chạy thông suốt các chức năng Smart Home cốt lõi: đồng bộ 2 chiều thật giữa màn hình `ES3C28P` và Web (kể cả qua 4G Tailscale HTTPS), Rule Engine tự động/cảnh báo, hẹn giờ `Schedule`, nhật ký `AuditLog`, bộ lọc biểu đồ `15p/1g/24g`.",
+          "difference": "Đang chờ cảm biến thật từ Hshop.vn để đấu sang nút 2 `ESP32-D0WD-V3` (hiển thị trung thực 'Chưa có dữ liệu' thay vì số giả).",
+          "defenseNote": "Khớp đúng chủ đề P2 trong Chương 5 và giao diện Web tối giản hỗ trợ PWA trên điện thoại."
         },
         {
           "id": "ch5-voice",
@@ -500,20 +606,20 @@
           "title": "Điều khiển thiết bị bằng giọng nói (Voice AI)",
           "slideRef": "v2025 tr. 319",
           "status": "adapted",
-          "implementation": "Đã xây nút bấm thuần giọng nói trên Web (`Web Speech API` trên Chrome/Edge và `MediaRecorder` trên Firefox/Zen) kết nối `POST /api/voice-command` cùng bộ phân tích tiếng Việt (`voiceService.js`).",
-          "difference": "Tự xây trợ lý tiếng Việt riêng thay vì lệ thuộc Google Assistant; tuy nhiên phần ghi âm/phát loa trực tiếp bằng chip `ES8311` trên mạch `ES3C28P` và STT cục bộ cho `MediaRecorder` đang ở bước tiếp theo.",
-          "defenseNote": "Cần phân biệt trung thực khi demo: trên Chrome chạy Web Speech API + rule tiếng Việt ngay; còn ghi âm WAV từ mạch `ES3C28P` / Zen Browser cần hoàn thiện bước STT."
+          "implementation": "Đã nâng cấp `server/src/voiceService.js` + Web UI: hiểu câu đa mệnh đề trái ngược ('Bật đèn nhưng tắt quạt'), ngữ cảnh ('Đi ngủ', 'Ra khỏi phòng'), hẹn giờ & đặt ngưỡng 1 câu, hỏi-đáp trạng thái trực tiếp từ MongoDB và đọc phản hồi tiếng Việt (TTS) kèm nút tắt tiếng; đã qua 12/12 unit test + 8/8 E2E trên `ES3C28P`.",
+          "difference": "Tự xây trợ lý tiếng Việt riêng thay vì lệ thuộc Google Assistant; phần Local STT offline (`faster-whisper`) và ghi âm trực tiếp qua chip `ES8311` trên mạch `ES3C28P` đang ở bước tiếp theo.",
+          "defenseNote": "Phân biệt trung thực khi demo: trên Chrome/Safari HTTPS chạy Web Speech API + bộ phân tích tiếng Việt ngay; phần STT offline + Wake Word là hướng nâng cấp tiếp theo."
         },
         {
           "id": "ch5-repo-report",
           "section": "5.3",
-          "title": "Quản lý mã nguồn GitHub (chưa push) & Báo cáo thuyết trình cuối kỳ",
+          "title": "Quản lý mã nguồn GitHub & Hồ sơ báo cáo đồ án cuối kỳ",
           "slideRef": "v2025 tr. 315–316",
           "status": "todo",
           "priority": "medium",
-          "implementation": "Repo cục bộ đã khởi tạo `.gitignore` sạch sẽ, nhưng chưa commit & push code lên GitHub (`vuloi05/smart_room_aiot`) và chưa hoàn tất báo cáo bảo vệ.",
-          "difference": "Cần hoàn tất đẩy mã nguồn để 2 thành viên còn lại clone về phát triển song song.",
-          "defenseNote": "Tài liệu `docs/LECTURE_ALIGNMENT.md` này là cơ sở trực tiếp để viết chương Kiến trúc & Đối chiếu giáo trình trong báo cáo."
+          "implementation": "Đã commit & push khung dự án + Bước A/B/C + Tailscale lên GitHub (`vuloi05/smart_room_aiot`, branch `main`); còn các nâng cấp Voice AI mới, thư mục `cad/` và báo cáo tổng kết cuối kỳ đang hoàn thiện cục bộ.",
+          "difference": "Cần commit/push tiếp phần Voice AI + CAD 3D và hoàn tất báo cáo cuối kỳ tích hợp thêm 2 mục bắt buộc từ slide 2026: Bài toán kinh tế Ch1 (`1.6`) và Hồ sơ an toàn thông tin 12 mục Ch4 (`4.5.5`).",
+          "defenseNote": "Tài liệu `docs/LECTURE_ALIGNMENT.md` này là cơ sở trực tiếp để kiểm tra và viết các chương Kiến trúc, Đối chiếu giáo trình và Tuân thủ."
         }
       ]
     }

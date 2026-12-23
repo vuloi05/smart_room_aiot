@@ -13,6 +13,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <time.h>
 #include <HTTPClient.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
@@ -20,16 +22,31 @@
 
 #include "board_pins.h"
 #include "secrets.h"
+#include "certs.h"
 #include "display_driver.h"
 #include "hal_sensors.h"
+
+#define FW_VERSION      "2.0.0-mtls"
+#define SCHEMA_VERSION  1
+
+#define TOPIC_TELEMETRY "smartroom/" DEVICE_ID "/telemetry"
+#define TOPIC_STATE     "smartroom/" DEVICE_ID "/state"
+#define TOPIC_CMD       "smartroom/" DEVICE_ID "/cmd"
+#define TOPIC_ALERT           "smartroom/" DEVICE_ID "/alert"
+#define TOPIC_META            "smartroom/" DEVICE_ID "/meta"
+#define SENSOR_NODE_TELEMETRY "smartroom/esp32-sensor-01/telemetry"
+#define SENSOR_NODE_STATE     "smartroom/esp32-sensor-01/state"
 
 // ============================================================================
 // 1. DOI TUONG PHAN CUNG & TRANG THAI HE THONG
 // ============================================================================
 LGFX lcd;
 Adafruit_NeoPixel rgbLed(1, PIN_BOARD_RGB_LED, NEO_GRB + NEO_KHZ800);
-WiFiClient wifiClient;
+WiFiClientSecure wifiClient;
 PubSubClient mqttClient(wifiClient);
+String g_lastCmdId = "";
+bool g_ntpSynced = false;
+unsigned long g_lastRemoteSensorMs = 0;
 
 struct TouchRect {
   int16_t x, y, w, h;
@@ -134,9 +151,54 @@ void runHardwareSelfTest() {
   Wire.end(); // Giai phong I2C port 0 de LovyanGFX quan ly FT6336G on dinh
 }
 
+unsigned long currentEpochSec() {
+  time_t now = time(nullptr);
+  if (now > 1700000000) {
+    g_ntpSynced = true;
+    return (unsigned long)now;
+  }
+  return millis() / 1000UL;
+}
+
+void syncNtpTime() {
+  if (WiFi.status() != WL_CONNECTED || g_ntpSynced) return;
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov", "time.google.com");
+  Serial.print("[NTP] Dong bo thoi gian UTC cho TLS X.509");
+  unsigned long start = millis();
+  while (time(nullptr) < 1700000000 && millis() - start < 8000UL) {
+    delay(250);
+    Serial.print(".");
+  }
+  Serial.println();
+  if (time(nullptr) >= 1700000000) {
+    g_ntpSynced = true;
+    Serial.printf("[NTP] OK (epoch=%lu)\n", (unsigned long)time(nullptr));
+  } else {
+    Serial.println("[NTP] Chua lay duoc gio UTC, se thu lai sau.");
+  }
+}
+
+void publishMeta() {
+  if (!mqttClient.connected()) return;
+  JsonDocument doc;
+  doc["schemaVersion"] = SCHEMA_VERSION;
+  doc["deviceId"] = DEVICE_ID;
+  doc["fwVersion"] = FW_VERSION;
+  doc["chip"] = ESP.getChipModel();
+  doc["mac"] = WiFi.macAddress();
+  doc["ip"] = WiFi.localIP().toString();
+  doc["tls"] = "mTLS-8883";
+  doc["ts"] = currentEpochSec();
+
+  String out;
+  serializeJson(doc, out);
+  mqttClient.publish(TOPIC_META, out.c_str(), true);
+}
+
 void publishState(const char* source) {
   if (!mqttClient.connected()) return;
   JsonDocument doc;
+  doc["schemaVersion"] = SCHEMA_VERSION;
   doc["deviceId"] = DEVICE_ID;
   doc["light"] = g_lightOn;
   doc["fan"] = g_fanOn;
@@ -144,11 +206,11 @@ void publishState(const char* source) {
   doc["sensorsConnected"] = g_lastReading.valid;
   doc["online"] = true;
   doc["source"] = source;
-  doc["ts"] = millis() / 1000;
+  doc["ts"] = currentEpochSec();
 
   String out;
   serializeJson(doc, out);
-  mqttClient.publish("room/state", out.c_str());
+  mqttClient.publish(TOPIC_STATE, out.c_str());
 }
 
 void publishTelemetry() {
@@ -164,6 +226,7 @@ void publishTelemetry() {
 
   if (!mqttClient.connected()) return;
   JsonDocument doc;
+  doc["schemaVersion"] = SCHEMA_VERSION;
   doc["deviceId"] = DEVICE_ID;
   doc["temp"] = roundf(g_lastReading.temp * 10.0f) / 10.0f;
   doc["humid"] = roundf(g_lastReading.humid * 10.0f) / 10.0f;
@@ -173,12 +236,12 @@ void publishTelemetry() {
   doc["fan"] = g_fanOn;
   doc["mode"] = g_mode;
   doc["mock"] = (USE_MOCK_SENSORS == 1);
-  doc["ts"] = millis() / 1000;
+  doc["ts"] = currentEpochSec();
 
   String out;
   serializeJson(doc, out);
-  mqttClient.publish("room/telemetry", out.c_str());
-  Serial.printf("[MQTT PUB] room/telemetry -> %s\n", out.c_str());
+  mqttClient.publish(TOPIC_TELEMETRY, out.c_str());
+  Serial.printf("[MQTT PUB] %s -> %s\n", TOPIC_TELEMETRY, out.c_str());
 }
 
 void publishAlertIfNeeded() {
@@ -188,16 +251,17 @@ void publishAlertIfNeeded() {
 
   if (!mqttClient.connected()) return;
   JsonDocument doc;
+  doc["schemaVersion"] = SCHEMA_VERSION;
   doc["deviceId"] = DEVICE_ID;
   doc["type"] = "OVER_TEMP";
   doc["severity"] = "warning";
   doc["value"] = roundf(g_lastReading.temp * 10.0f) / 10.0f;
   doc["message"] = "Nhiet do vuot nguong " + String(g_tempThreshold, 1) + " C";
-  doc["ts"] = millis() / 1000;
+  doc["ts"] = currentEpochSec();
 
   String out;
   serializeJson(doc, out);
-  mqttClient.publish("room/alert", out.c_str());
+  mqttClient.publish(TOPIC_ALERT, out.c_str());
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
@@ -208,6 +272,64 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   Serial.printf("[MQTT SUB] %s -> %s\n", topic, msg.c_str());
   JsonDocument doc;
   if (deserializeJson(doc, msg) != DeserializationError::Ok) return;
+
+  // Nhan du lieu cam bien & trang thai tu Nut 2 (esp32-sensor-01) — KHONG publish nguoc tranh echo
+  if (strcmp(topic, SENSOR_NODE_TELEMETRY) == 0) {
+    g_lastRemoteSensorMs = millis();
+    if (doc["temp"].is<float>() || doc["temp"].is<int>()) {
+      g_lastReading.temp = doc["temp"].as<float>();
+      g_lastReading.hasTempHumid = true;
+      g_lastReading.valid = true;
+    }
+    if (doc["humid"].is<float>() || doc["humid"].is<int>()) {
+      g_lastReading.humid = doc["humid"].as<float>();
+    }
+    if (!doc["lux"].isNull() && (doc["lux"].is<int>() || doc["lux"].is<float>())) {
+      g_lastReading.lux = doc["lux"].as<int>();
+      g_lastReading.hasLux = true;
+    } else {
+      g_lastReading.lux = -1;
+      g_lastReading.hasLux = false;
+    }
+    if (!doc["motion"].isNull() && doc["motion"].is<int>()) {
+      g_lastReading.motion = doc["motion"].as<int>();
+      g_lastReading.hasPir = true;
+    }
+    if (doc["light"].is<bool>()) g_lightOn = doc["light"].as<bool>();
+    if (doc["fan"].is<bool>()) g_fanOn = doc["fan"].as<bool>();
+    if (doc["mode"].is<const char*>()) {
+      String m = doc["mode"].as<const char*>();
+      if (m == "AUTO" || m == "MANUAL") g_mode = m;
+    }
+    halApplyActuators(g_lightOn, g_fanOn);
+    updateStatusRgb();
+    g_needsRedraw = true;
+    return;
+  }
+
+  if (strcmp(topic, SENSOR_NODE_STATE) == 0) {
+    if (doc["online"].is<bool>() && !doc["online"].as<bool>()) return;
+    if (doc["light"].is<bool>()) g_lightOn = doc["light"].as<bool>();
+    if (doc["fan"].is<bool>()) g_fanOn = doc["fan"].as<bool>();
+    if (doc["mode"].is<const char*>()) {
+      String m = doc["mode"].as<const char*>();
+      if (m == "AUTO" || m == "MANUAL") g_mode = m;
+    }
+    halApplyActuators(g_lightOn, g_fanOn);
+    updateStatusRgb();
+    g_needsRedraw = true;
+    return;
+  }
+
+  // Ch2 tr. 58: Khu trung lap lenh QoS 1 bang cmdId
+  if (doc["cmdId"].is<const char*>()) {
+    String cmdId = doc["cmdId"].as<const char*>();
+    if (cmdId.length() > 0 && cmdId == g_lastCmdId) {
+      Serial.printf("[MQTT] Bo qua cmdId trung lap: %s\n", cmdId.c_str());
+      return;
+    }
+    g_lastCmdId = cmdId;
+  }
 
   if (doc["tempThreshold"].is<float>() || doc["tempThreshold"].is<int>()) {
     g_tempThreshold = doc["tempThreshold"].as<float>();
@@ -275,14 +397,20 @@ void setupNetwork() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.print("[WiFi] Connected, IP: ");
     Serial.println(WiFi.localIP());
+    syncNtpTime();
     fetchInitialConfig();
   } else {
     Serial.println("[WiFi] Chua ket noi duoc, se tu thu lai trong nen.");
   }
 
+  // Cau hinh TLS X.509 & mTLS (TUYET DOI KHONG dung setInsecure() — Ch4 tr. 53)
+  wifiClient.setCACert(MQTT_CA_CERT);
+  wifiClient.setCertificate(MQTT_CLIENT_CERT);
+  wifiClient.setPrivateKey(MQTT_CLIENT_KEY);
+
   mqttClient.setServer(MQTT_HOST, MQTT_PORT);
   mqttClient.setCallback(mqttCallback);
-  mqttClient.setBufferSize(512);
+  mqttClient.setBufferSize(1024);
 }
 
 void maintainMqtt() {
@@ -298,17 +426,26 @@ void maintainMqtt() {
     return;
   }
 
+  if (!g_ntpSynced) {
+    syncNtpTime();
+  }
+
   if (!mqttClient.connected()) {
     if (millis() - g_lastMqttRetryMs >= 4000UL) {
       g_lastMqttRetryMs = millis();
       String cid = String("es3c28p_") + String((uint32_t)esp_random(), HEX);
-      const char* lwtPayload = "{\"deviceId\":\"" DEVICE_ID "\",\"online\":false,\"source\":\"lwt\"}";
-      if (mqttClient.connect(cid.c_str(), nullptr, nullptr, "room/state", 0, false, lwtPayload)) {
-        Serial.println("[MQTT] Connected to Broker!");
-        mqttClient.subscribe("room/command");
+      const char* lwtPayload = "{\"schemaVersion\":1,\"deviceId\":\"" DEVICE_ID "\",\"online\":false,\"source\":\"lwt\"}";
+      if (mqttClient.connect(cid.c_str(), nullptr, nullptr, TOPIC_STATE, 1, false, lwtPayload)) {
+        Serial.println("[MQTTS] Connected securely to Broker (mTLS 8883)!");
+        mqttClient.subscribe(TOPIC_CMD, 1);
+        mqttClient.subscribe(SENSOR_NODE_TELEMETRY, 1);
+        mqttClient.subscribe(SENSOR_NODE_STATE, 1);
+        publishMeta();
         publishState("boot");
         g_lastHeartbeatMs = millis();
         g_needsRedraw = true;
+      } else {
+        Serial.printf("[MQTTS] Connect failed, rc=%d\n", mqttClient.state());
       }
     }
   } else {
@@ -415,9 +552,12 @@ void drawDashboard() {
   lcd.setTextDatum(MC_DATUM);
   lcd.setTextSize(1.0);
   lcd.setTextColor(cMuted(), cBg());
+  bool remoteFresh = (g_lastRemoteSensorMs > 0) && (millis() - g_lastRemoteSensorMs < 15000UL);
   const char* footerText = USE_MOCK_SENSORS
                              ? "Che do gia lap (TEST)"
-                             : (g_lastReading.valid ? "Cam bien thuc te" : "Chua gan cam bien roi");
+                             : (remoteFresh
+                                  ? "Cam bien: esp32-sensor-01"
+                                  : (g_lastReading.valid ? "Cam bien thuc te" : "Chua gan cam bien roi"));
   lcd.drawString(footerText, 120, 304);
   lcd.endWrite();
 }
@@ -516,7 +656,8 @@ void loop() {
   maintainMqtt();
   handleTouch();
 
-  if (mqttClient.connected() && !g_lastReading.hasTempHumid &&
+  bool remoteFresh = (g_lastRemoteSensorMs > 0) && (millis() - g_lastRemoteSensorMs < 15000UL);
+  if (mqttClient.connected() && (!g_lastReading.hasTempHumid || remoteFresh) &&
       (millis() - g_lastHeartbeatMs >= 5000UL)) {
     g_lastHeartbeatMs = millis();
     publishState("heartbeat");
@@ -524,12 +665,14 @@ void loop() {
 
   if (g_lastSensorMs == 0 || (millis() - g_lastSensorMs >= 3000UL)) {
     g_lastSensorMs = millis();
-    g_lastReading = halReadSensors();
-    updateAutoLogic();
-    updateStatusRgb();
-    publishTelemetry();
-    publishAlertIfNeeded();
-    g_needsRedraw = true;
+    if (!remoteFresh) {
+      g_lastReading = halReadSensors();
+      updateAutoLogic();
+      updateStatusRgb();
+      publishTelemetry();
+      publishAlertIfNeeded();
+      g_needsRedraw = true;
+    }
   }
 
   if (g_needsRedraw) {

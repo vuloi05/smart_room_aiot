@@ -1,0 +1,2833 @@
+{
+ "commands": [
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "pcb_w",
+    "expression": "50.0 mm",
+    "comment": "ES3C28P PCB width (fixed 50 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "pcb_h",
+    "expression": "86.0 mm",
+    "comment": "ES3C28P PCB height (fixed 86 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "pcb_t",
+    "expression": "1.6 mm",
+    "comment": "ES3C28P PCB thickness (fixed 1.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "glass_h",
+    "expression": "4.35 mm",
+    "comment": "Front glass+LCD stackup above PCB (4.30 mm + 0.05 mm relief)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "smd_h",
+    "expression": "4.7 mm",
+    "comment": "Max back-side SMD component height (4.70 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "hole_dx",
+    "expression": "42.0 mm",
+    "comment": "M3 mounting hole horizontal pitch (42.00 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "hole_dy",
+    "expression": "78.0 mm",
+    "comment": "M3 mounting hole vertical pitch (78.00 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "win_w",
+    "expression": "45.2 mm",
+    "comment": "Screen bezel cutout width (44.0..46.5 mm, clears 43.6 mm VA)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "win_h",
+    "expression": "59.6 mm",
+    "comment": "Screen bezel cutout height (58.5..61.0 mm, clears 58.05 mm VA)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "win_cy",
+    "expression": "3.02 mm",
+    "comment": "Screen window vertical center offset (+Y toward MIC edge)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "win_r",
+    "expression": "1.2 mm",
+    "comment": "Screen cutout inner corner radius"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "mic_x",
+    "expression": "15.0 mm",
+    "comment": "MIC hole X distance from PCB center (Front-RIGHT: X=-15.00 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "mic_y",
+    "expression": "39.0 mm",
+    "comment": "MIC hole Y from PCB center (+39.00 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "mic_d",
+    "expression": "3.6 mm",
+    "comment": "MIC front acoustic opening diameter (3.0..4.5 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "side_clr",
+    "expression": "6.2 mm",
+    "comment": "Internal side clearance left/right of PCB (5.5..8.0 mm, fits SPEAKER & BAT plugs)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "end_clr_bot",
+    "expression": "1.0 mm",
+    "comment": "Internal clearance below PCB bottom (USB-C side, 0.8..1.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "end_clr_top",
+    "expression": "7.0 mm",
+    "comment": "Internal clearance above PCB top (isolated wall-mount keyhole zone, 6.0..10.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "wall",
+    "expression": "2.8 mm",
+    "comment": "Outer perimeter wall thickness (2.4..3.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "bezel_t",
+    "expression": "2.0 mm",
+    "comment": "Front bezel face thickness (1.6..2.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "back_t",
+    "expression": "2.6 mm",
+    "comment": "Back cover plate thickness (2.2..3.2 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "corner_r",
+    "expression": "6.5 mm",
+    "comment": "Outer enclosure corner radius (4.5..8.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "lip_h",
+    "expression": "1.0 mm",
+    "comment": "Mating alignment lip height (0.8..1.5 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "lip_clr",
+    "expression": "0.25 mm",
+    "comment": "Mating lip radial print clearance (0.2..0.4 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "rear_bay_h",
+    "expression": "11.55 mm",
+    "comment": "Internal height for 11.0 mm speaker & <=10.5 mm LiPo battery (11.0..13.5 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "air_gap",
+    "expression": "2.0 mm",
+    "comment": "Protective air gap between PCB SMDs and speaker/battery (1.5..4.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "spk_w",
+    "expression": "42.0 mm",
+    "comment": "Horizontal speaker cradle inner width (41.0 mm speaker + 1.0 mm clearance)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "spk_h",
+    "expression": "30.0 mm",
+    "comment": "Horizontal speaker cradle inner height (28.5 mm speaker + 1.5 mm clearance)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "spk_cy",
+    "expression": "-18.0 mm",
+    "comment": "Speaker cradle & honeycomb center Y (lower half: -33..-3 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "bat_w",
+    "expression": "52.6 mm",
+    "comment": "LiPo battery bay inner width (fits 50 mm 103450 / 48 mm 603048 / 40 mm 803040)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "bat_h",
+    "expression": "34.8 mm",
+    "comment": "LiPo battery bay inner height (fits 34 mm 103450 / 30 mm 803040, Y: -1.0..+33.8)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "bat_cy",
+    "expression": "16.4 mm",
+    "comment": "LiPo battery bay center Y (upper half, below top M3 bosses & keyhole)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "rib_t",
+    "expression": "2.0 mm",
+    "comment": "Internal cradle & safety divider rib thickness (1.6..2.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "rib_h",
+    "expression": "6.0 mm",
+    "comment": "Internal cradle retention wall height (4.5..8.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "hex_d",
+    "expression": "3.2 mm",
+    "comment": "Honeycomb hexagon flat-to-flat size (2.6..3.8 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "hex_pitch",
+    "expression": "4.6 mm",
+    "comment": "Honeycomb horizontal pitch (hex_d + 1.4 mm web)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "hex_row2",
+    "expression": "7.97 mm",
+    "comment": "Honeycomb double-row vertical pitch (pitch * sqrt(3))"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "boss_od",
+    "expression": "6.0 mm",
+    "comment": "Front boss & back clamping pillar OD (5.6..6.4 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "boss_pilot_d",
+    "expression": "2.85 mm",
+    "comment": "M3 self-tapping pilot hole in FrontBezel (2.8..2.95 mm; 4.0 mm for brass insert)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "m3_clr_d",
+    "expression": "3.4 mm",
+    "comment": "M3 clearance hole in BackCover (3.2..3.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "m3_cb_d",
+    "expression": "6.2 mm",
+    "comment": "M3 socket-head counterbore diameter (6.0..6.5 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "m3_barrel_od",
+    "expression": "8.8 mm",
+    "comment": "BackCover outer barrel OD around M3 counterbore"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "m3_seat_z",
+    "expression": "14.2 mm",
+    "comment": "Z plane where M3x12 screw head seats (14.2 - 12 = 2.2 mm tip)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usbc_w",
+    "expression": "13.6 mm",
+    "comment": "USB-C cutout width (fits plug overmold)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usbc_h",
+    "expression": "7.6 mm",
+    "comment": "USB-C cutout height"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usbc_cz",
+    "expression": "9.6 mm",
+    "comment": "USB-C center Z from front face"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "sd_y",
+    "expression": "7.97 mm",
+    "comment": "MicroSD card slot center Y (+7.97 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "sd_w",
+    "expression": "15.5 mm",
+    "comment": "MicroSD cutout width along Y"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "sd_h",
+    "expression": "3.4 mm",
+    "comment": "MicroSD cutout height along Z"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "btn_dx",
+    "expression": "11.57 mm",
+    "comment": "RESET/BOOT button X offset from center"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "btn_y_abs",
+    "expression": "39.74 mm",
+    "comment": "RESET/BOOT button distance below PCB center (43 - 3.26 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "btn_d",
+    "expression": "2.6 mm",
+    "comment": "RESET/BOOT pinhole diameter"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kh_y",
+    "expression": "40.8 mm",
+    "comment": "Isolated wall-mount keyhole entry center Y (1.0 mm clear above battery barrier!)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kh_head_d",
+    "expression": "8.0 mm",
+    "comment": "Keyhole screw-head entry diameter (7.5..8.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kh_slot_w",
+    "expression": "4.4 mm",
+    "comment": "Keyhole screw-shaft slot width (4.0..5.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kh_len",
+    "expression": "6.2 mm",
+    "comment": "Keyhole vertical slide length (top arc reaches +49.2 mm < 50.0 mm wall)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "vent_w",
+    "expression": "6.8 mm",
+    "comment": "Top vent slot width flanking keyhole"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "vent_h",
+    "expression": "2.4 mm",
+    "comment": "Top vent slot height"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "vent_x",
+    "expression": "11.5 mm",
+    "comment": "Top vent X offset flanking keyhole"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "vent_y",
+    "expression": "45.5 mm",
+    "comment": "Top vent center Y"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "vent_r",
+    "expression": "1.0 mm",
+    "comment": "Top vent corner radius"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "inner_w",
+    "expression": "pcb_w + 2*side_clr",
+    "comment": "Derived internal cavity width (62.4 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "inner_h",
+    "expression": "pcb_h + end_clr_bot + end_clr_top",
+    "comment": "Derived internal cavity height (93.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "case_cy",
+    "expression": "(end_clr_top - end_clr_bot)/2",
+    "comment": "Case Y center offset (+2.5 mm, makes front bezel top/bottom balanced)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "case_w",
+    "expression": "inner_w + 2*wall",
+    "comment": "Derived outer case width (68.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "case_h",
+    "expression": "inner_h + 2*wall",
+    "comment": "Derived outer case height (98.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "pcb_front_z",
+    "expression": "bezel_t + glass_h",
+    "comment": "Z of PCB front face (6.35 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "pcb_back_z",
+    "expression": "pcb_front_z + pcb_t",
+    "comment": "Z of PCB back face (7.95 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "split_z",
+    "expression": "7.5 mm",
+    "comment": "Outer split seam Z between FrontBezel and BackCover"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "back_inner_z",
+    "expression": "pcb_back_z + smd_h + air_gap + rear_bay_h",
+    "comment": "Inner Z of BackCover plate (26.2 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "case_d",
+    "expression": "back_inner_z + back_t",
+    "comment": "Total outer case depth (28.8 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stand_x0",
+    "expression": "110.0 mm",
+    "comment": "DeskStand layout X offset beside main case"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stand_clr",
+    "expression": "0.4 mm",
+    "comment": "Per-side cradle clearance for smooth slide-in (0.3..0.6 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stand_cheek",
+    "expression": "3.2 mm",
+    "comment": "DeskStand side cheek wall thickness (2.8..4.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stand_arch_w",
+    "expression": "40.0 mm",
+    "comment": "Central open bay width for USB-C cable & 28-cell speaker honeycomb (36..44 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stand_base_t",
+    "expression": "5.5 mm",
+    "comment": "DeskStand solid base plate thickness (4.5..7.0 mm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stand_w",
+    "expression": "case_w + 2*stand_clr + 2*stand_cheek",
+    "comment": "Total DeskStand width (75.2 mm)"
+   }
+  },
+  {
+   "command": "parameters.favorite",
+   "params": {
+    "name": "rear_bay_h",
+    "favorite": true
+   }
+  },
+  {
+   "command": "parameters.favorite",
+   "params": {
+    "name": "bat_w",
+    "favorite": true
+   }
+  },
+  {
+   "command": "parameters.favorite",
+   "params": {
+    "name": "bat_h",
+    "favorite": true
+   }
+  },
+  {
+   "command": "parameters.favorite",
+   "params": {
+    "name": "spk_w",
+    "favorite": true
+   }
+  },
+  {
+   "command": "parameters.favorite",
+   "params": {
+    "name": "spk_h",
+    "favorite": true
+   }
+  },
+  {
+   "command": "parameters.favorite",
+   "params": {
+    "name": "boss_pilot_d",
+    "favorite": true
+   }
+  },
+  {
+   "command": "parameters.favorite",
+   "params": {
+    "name": "stand_clr",
+    "favorite": true
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "FB_OuterSk"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "(0) - (case_w)/2",
+     "(case_cy) - (case_h)/2"
+    ],
+    "p1": [
+     "(0) + (case_w)/2",
+     "(case_cy) + (case_h)/2"
+    ],
+    "radius": "corner_r"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_OuterSk",
+    "distance": "split_z",
+    "operation": "new",
+    "name": "FB_Outer",
+    "body_name": "FrontBezel"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "FB_CavSk",
+    "offset": "bezel_t"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "(0) - (inner_w)/2",
+     "(case_cy) - (inner_h)/2"
+    ],
+    "p1": [
+     "(0) + (inner_w)/2",
+     "(case_cy) + (inner_h)/2"
+    ],
+    "radius": "corner_r - wall"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_CavSk",
+    "distance": "split_z - bezel_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "FrontBezel"
+    ],
+    "name": "FB_Cavity"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "FB_LipSk",
+    "offset": "split_z"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "-(inner_w/2 + wall/2 - lip_clr)",
+     "case_cy - (inner_h/2 + wall/2 - lip_clr)"
+    ],
+    "p1": [
+     "(inner_w/2 + wall/2 - lip_clr)",
+     "case_cy + (inner_h/2 + wall/2 - lip_clr)"
+    ],
+    "radius": "corner_r - wall/2 - lip_clr"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "-inner_w/2",
+     "case_cy - inner_h/2"
+    ],
+    "p1": [
+     "inner_w/2",
+     "case_cy + inner_h/2"
+    ],
+    "radius": "corner_r - wall"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_LipSk",
+    "distance": "lip_h",
+    "operation": "join",
+    "targets": [
+     "FrontBezel"
+    ],
+    "name": "FB_Lip"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "FB_WinSk",
+    "offset": "-0.5"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "(0) - (win_w)/2",
+     "(win_cy) - (win_h)/2"
+    ],
+    "p1": [
+     "(0) + (win_w)/2",
+     "(win_cy) + (win_h)/2"
+    ],
+    "radius": "win_r"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_WinSk",
+    "distance": "bezel_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "FrontBezel"
+    ],
+    "name": "FB_ScreenCut"
+   }
+  },
+  {
+   "command": "solid.chamfer",
+   "params": {
+    "edges": [
+     [
+      0.0,
+      32.82,
+      0.0
+     ]
+    ],
+    "distance": "1.0",
+    "body": "FrontBezel",
+    "tangent_chain": true,
+    "name": "FB_WinChamfer"
+   }
+  },
+  {
+   "command": "solid.chamfer",
+   "params": {
+    "edges": [
+     [
+      0.0,
+      52.8,
+      0.0
+     ]
+    ],
+    "distance": "1.0",
+    "body": "FrontBezel",
+    "tangent_chain": true,
+    "name": "FB_EdgeChamfer"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "FB_MicSk",
+    "offset": "-0.5"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     -15.0,
+     39.0
+    ],
+    "radius": 1.8
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "mic_d"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "mic_x"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "mic_y"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_MicSk",
+    "distance": "bezel_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "FrontBezel"
+    ],
+    "name": "FB_MicHole"
+   }
+  },
+  {
+   "command": "solid.chamfer",
+   "params": {
+    "edges": [
+     [
+      -15.0,
+      40.8,
+      0.0
+     ]
+    ],
+    "distance": "0.5",
+    "body": "FrontBezel",
+    "tangent_chain": true,
+    "name": "FB_MicChamfer"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XZ",
+    "name": "FB_UsbcSk",
+    "offset": "case_cy - case_h/2 - 1.0"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "-usbc_w/2",
+     "-(split_z + lip_h + 1.0)"
+    ],
+    "p1": [
+     "usbc_w/2",
+     "-(usbc_cz - usbc_h/2)"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_UsbcSk",
+    "distance": "wall + 2.0",
+    "operation": "cut",
+    "targets": [
+     "FrontBezel"
+    ],
+    "name": "FB_UsbcNotch"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "FB_SdLipSk",
+    "offset": "case_w/2 + 1.0"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "sd_y - sd_w/2",
+     "split_z - 0.1"
+    ],
+    "p1": [
+     "sd_y + sd_w/2",
+     "split_z + lip_h + 1.0"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_SdLipSk",
+    "distance": "wall + 2.0",
+    "direction": "negative",
+    "operation": "cut",
+    "targets": [
+     "FrontBezel"
+    ],
+    "name": "FB_SdLipNotch"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "FB_BossRingSk",
+    "offset": "bezel_t"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     21.0,
+     39.0
+    ],
+    "radius": 3.0
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "boss_od"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "hole_dx/2"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "hole_dy/2"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     21.0,
+     39.0
+    ],
+    "radius": 1.425
+   }
+  },
+  {
+   "command": "sketch.constraint.concentric",
+   "params": {
+    "a": "c1",
+    "b": "c2"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c2"
+    ],
+    "type": "diameter",
+    "value": "boss_pilot_d"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_BossRingSk",
+    "distance": "glass_h",
+    "operation": "join",
+    "targets": [
+     "FrontBezel"
+    ],
+    "name": "FB_Boss1"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "FB_PilotSk",
+    "offset": "1.2"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     21.0,
+     39.0
+    ],
+    "radius": 1.425
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "boss_pilot_d"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "hole_dx/2"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "hole_dy/2"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "FB_PilotSk",
+    "distance": "bezel_t - 1.0",
+    "operation": "cut",
+    "targets": [
+     "FrontBezel"
+    ],
+    "name": "FB_Pilot1"
+   }
+  },
+  {
+   "command": "solid.pattern.rectangular",
+   "params": {
+    "features": [
+     "FB_Boss1",
+     "FB_Pilot1"
+    ],
+    "dir1": [
+     -1,
+     0,
+     0
+    ],
+    "count1": 2,
+    "spacing1": "hole_dx",
+    "dir2": [
+     0,
+     -1,
+     0
+    ],
+    "count2": 2,
+    "spacing2": "hole_dy",
+    "name": "FB_Bosses"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_OuterSk",
+    "offset": "split_z"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "(0) - (case_w)/2",
+     "(case_cy) - (case_h)/2"
+    ],
+    "p1": [
+     "(0) + (case_w)/2",
+     "(case_cy) + (case_h)/2"
+    ],
+    "radius": "corner_r"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_OuterSk",
+    "distance": "case_d - split_z",
+    "operation": "new",
+    "name": "BC_Outer",
+    "body_name": "BackCover"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_CavSk",
+    "offset": "split_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "(0) - (inner_w)/2",
+     "(case_cy) - (inner_h)/2"
+    ],
+    "p1": [
+     "(0) + (inner_w)/2",
+     "(case_cy) + (inner_h)/2"
+    ],
+    "radius": "corner_r - wall"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_CavSk",
+    "distance": "back_inner_z - split_z + 0.5",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_Cavity"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_RabSk",
+    "offset": "split_z - 0.2"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "(0) - (inner_w + wall)/2",
+     "(case_cy) - (inner_h + wall)/2"
+    ],
+    "p1": [
+     "(0) + (inner_w + wall)/2",
+     "(case_cy) + (inner_h + wall)/2"
+    ],
+    "radius": "corner_r - wall/2"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_RabSk",
+    "distance": "lip_h + 0.4",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_Rabbet"
+   }
+  },
+  {
+   "command": "solid.chamfer",
+   "params": {
+    "edges": [
+     [
+      0.0,
+      52.8,
+      28.8
+     ]
+    ],
+    "distance": "1.0",
+    "body": "BackCover",
+    "tangent_chain": true,
+    "name": "BC_EdgeChamfer"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_BarrelSk",
+    "offset": "m3_seat_z - 1.4"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     21.0,
+     39.0
+    ],
+    "radius": 4.4
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "m3_barrel_od"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "hole_dx/2"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "hole_dy/2"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_BarrelSk",
+    "distance": "back_inner_z - m3_seat_z + 1.9",
+    "operation": "join",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_Barrel1"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_StandSk",
+    "offset": "pcb_back_z"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     21.0,
+     39.0
+    ],
+    "radius": 3.0
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "boss_od"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "hole_dx/2"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "hole_dy/2"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_StandSk",
+    "distance": "m3_seat_z - 1.0 - pcb_back_z",
+    "operation": "join",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_Standoff1"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_M3ClrSk",
+    "offset": "pcb_back_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     21.0,
+     39.0
+    ],
+    "radius": 1.7
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "m3_clr_d"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "hole_dx/2"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "hole_dy/2"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_M3ClrSk",
+    "distance": "m3_seat_z - pcb_back_z + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_M3Clr1"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_M3CbSk",
+    "offset": "m3_seat_z"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     21.0,
+     39.0
+    ],
+    "radius": 3.1
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "m3_cb_d"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "hole_dx/2"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "hole_dy/2"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_M3CbSk",
+    "distance": "case_d - m3_seat_z + 0.5",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_M3Cb1"
+   }
+  },
+  {
+   "command": "solid.pattern.rectangular",
+   "params": {
+    "features": [
+     "BC_Barrel1",
+     "BC_Standoff1",
+     "BC_M3Clr1",
+     "BC_M3Cb1"
+    ],
+    "dir1": [
+     -1,
+     0,
+     0
+    ],
+    "count1": 2,
+    "spacing1": "hole_dx",
+    "dir2": [
+     0,
+     -1,
+     0
+    ],
+    "count2": 2,
+    "spacing2": "hole_dy",
+    "name": "BC_M3Bosses"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_SpkCradleSk",
+    "offset": "back_inner_z - rib_h"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "-(spk_w/2 + rib_t)",
+     "spk_cy - (spk_h/2 + rib_t)"
+    ],
+    "p1": [
+     "(spk_w/2 + rib_t)",
+     "spk_cy + (spk_h/2 + rib_t)"
+    ]
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "-spk_w/2",
+     "spk_cy - spk_h/2"
+    ],
+    "p1": [
+     "spk_w/2",
+     "spk_cy + spk_h/2"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_SpkCradleSk",
+    "distance": "rib_h + 0.5",
+    "operation": "join",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_SpkCradle"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_SpkWireSk",
+    "offset": "back_inner_z - rib_h - 0.5"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "(-(spk_w/2 + rib_t/2)) - (rib_t + 3.0 mm)/2",
+     "(spk_cy) - (12.0 mm)/2"
+    ],
+    "p1": [
+     "(-(spk_w/2 + rib_t/2)) + (rib_t + 3.0 mm)/2",
+     "(spk_cy) + (12.0 mm)/2"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_SpkWireSk",
+    "distance": "rib_h + 0.5",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_SpkWireNotch"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_BatBaySk",
+    "offset": "back_inner_z - rib_h"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "-(bat_w/2 + rib_t)",
+     "bat_cy - (bat_h/2 + rib_t)"
+    ],
+    "p1": [
+     "(bat_w/2 + rib_t)",
+     "bat_cy + (bat_h/2 + rib_t)"
+    ]
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "-bat_w/2",
+     "bat_cy - bat_h/2"
+    ],
+    "p1": [
+     "bat_w/2",
+     "bat_cy + bat_h/2"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_BatBaySk",
+    "distance": "rib_h + 0.5",
+    "operation": "join",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_BatBay"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_BatWireSk",
+    "offset": "back_inner_z - rib_h - 0.5"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "((bat_w/2 + rib_t/2)) - (rib_t + 3.0 mm)/2",
+     "(bat_cy - 8.0 mm) - (12.0 mm)/2"
+    ],
+    "p1": [
+     "((bat_w/2 + rib_t/2)) + (rib_t + 3.0 mm)/2",
+     "(bat_cy - 8.0 mm) + (12.0 mm)/2"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_BatWireSk",
+    "distance": "rib_h + 0.5",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_BatWireNotch"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XZ",
+    "name": "BC_UsbcSk",
+    "offset": "case_cy - case_h/2 - 1.0"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "-usbc_w/2",
+     "-(usbc_cz + usbc_h/2)"
+    ],
+    "p1": [
+     "usbc_w/2",
+     "-(split_z - 0.5)"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_UsbcSk",
+    "distance": "wall + 2.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_UsbcCut"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "BC_SdSk",
+    "offset": "case_w/2 + 1.0"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "sd_y - sd_w/2",
+     "split_z - 0.5"
+    ],
+    "p1": [
+     "sd_y + sd_w/2",
+     "split_z + sd_h"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_SdSk",
+    "distance": "wall + 2.0",
+    "direction": "negative",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_SdCut"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_ResetSk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     -11.57,
+     -39.74
+    ],
+    "radius": 1.3
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "btn_d"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "btn_dx"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "btn_y_abs"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_ResetSk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_ResetHole"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_BootSk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     11.57,
+     -39.74
+    ],
+    "radius": 1.3
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "btn_d"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "btn_dx"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "btn_y_abs"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_BootSk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_BootHole"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_KhEntrySk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     0.0,
+     40.8
+    ],
+    "radius": 4.0
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "kh_head_d"
+   }
+  },
+  {
+   "command": "sketch.constraint.horizontal_vertical",
+   "params": {
+    "points": [
+     "origin",
+     "c1.center"
+    ],
+    "mode": "vertical"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "kh_y"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_KhEntrySk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_KhEntry"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_KhSlotSk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "(0) - (kh_slot_w)/2",
+     "(kh_y + kh_len/2) - (kh_len)/2"
+    ],
+    "p1": [
+     "(0) + (kh_slot_w)/2",
+     "(kh_y + kh_len/2) + (kh_len)/2"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_KhSlotSk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_KhSlot"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_KhTopSk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.circle.center",
+   "params": {
+    "center": [
+     0.0,
+     47.0
+    ],
+    "radius": 2.2
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "kh_slot_w"
+   }
+  },
+  {
+   "command": "sketch.constraint.horizontal_vertical",
+   "params": {
+    "points": [
+     "origin",
+     "c1.center"
+    ],
+    "mode": "vertical"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "kh_y + kh_len"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_KhTopSk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_KhTop"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_VentLSk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "(-vent_x) - (vent_w)/2",
+     "(vent_y) - (vent_h)/2"
+    ],
+    "p1": [
+     "(-vent_x) + (vent_w)/2",
+     "(vent_y) + (vent_h)/2"
+    ],
+    "radius": "vent_r"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_VentLSk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_VentL"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_VentRSk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "(vent_x) - (vent_w)/2",
+     "(vent_y) - (vent_h)/2"
+    ],
+    "p1": [
+     "(vent_x) + (vent_w)/2",
+     "(vent_y) + (vent_h)/2"
+    ],
+    "radius": "vent_r"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_VentRSk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_VentR"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_HexASk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.polygon.circumscribed",
+   "params": {
+    "center": [
+     -11.5,
+     -25.97
+    ],
+    "radius": 1.6,
+    "sides": 6,
+    "angle": 0
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "hex_d"
+   }
+  },
+  {
+   "command": "sketch.constraint.polygon",
+   "params": {
+    "lines": [
+     "l1",
+     "l2",
+     "l3",
+     "l4",
+     "l5",
+     "l6"
+    ]
+   }
+  },
+  {
+   "command": "sketch.constraint.horizontal_vertical",
+   "params": {
+    "line": "l3",
+    "mode": "vertical"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "2.5*hex_pitch"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "hex_row2 - spk_cy"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_HexASk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_HexA1"
+   }
+  },
+  {
+   "command": "solid.pattern.rectangular",
+   "params": {
+    "features": [
+     "BC_HexA1"
+    ],
+    "dir1": [
+     1,
+     0,
+     0
+    ],
+    "count1": 6,
+    "spacing1": "hex_pitch",
+    "dir2": [
+     0,
+     1,
+     0
+    ],
+    "count2": 3,
+    "spacing2": "hex_row2",
+    "name": "BC_HoneycombA"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "BC_HexBSk",
+    "offset": "back_inner_z - 0.5"
+   }
+  },
+  {
+   "command": "sketch.polygon.circumscribed",
+   "params": {
+    "center": [
+     -9.2,
+     -21.985
+    ],
+    "radius": 1.6,
+    "sides": 6,
+    "angle": 0
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "c1"
+    ],
+    "type": "diameter",
+    "value": "hex_d"
+   }
+  },
+  {
+   "command": "sketch.constraint.polygon",
+   "params": {
+    "lines": [
+     "l1",
+     "l2",
+     "l3",
+     "l4",
+     "l5",
+     "l6"
+    ]
+   }
+  },
+  {
+   "command": "sketch.constraint.horizontal_vertical",
+   "params": {
+    "line": "l3",
+    "mode": "vertical"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "horizontal",
+    "value": "2.0*hex_pitch"
+   }
+  },
+  {
+   "command": "sketch.dimension",
+   "params": {
+    "entities": [
+     "origin",
+     "c1.center"
+    ],
+    "type": "vertical",
+    "value": "0.5*hex_row2 - spk_cy"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BC_HexBSk",
+    "distance": "back_t + 1.0",
+    "operation": "cut",
+    "targets": [
+     "BackCover"
+    ],
+    "name": "BC_HexB1"
+   }
+  },
+  {
+   "command": "solid.pattern.rectangular",
+   "params": {
+    "features": [
+     "BC_HexB1"
+    ],
+    "dir1": [
+     1,
+     0,
+     0
+    ],
+    "count1": 5,
+    "spacing1": "hex_pitch",
+    "dir2": [
+     0,
+     1,
+     0
+    ],
+    "count2": 2,
+    "spacing2": "hex_row2",
+    "name": "BC_HoneycombB"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "DS_ProfSk",
+    "offset": "stand_x0"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      -30.0,
+      0.0
+     ],
+     [
+      50.0,
+      0.0
+     ],
+     [
+      36.373,
+      86.442
+     ],
+     [
+      29.419,
+      89.251
+     ],
+     [
+      5.445,
+      29.912
+     ],
+     [
+      -22.0,
+      41.0
+     ],
+     [
+      -18.254,
+      50.272
+     ],
+     [
+      -22.148,
+      51.845
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "DS_ProfSk",
+    "distance": "case_w + 2*stand_clr",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "DS_Main",
+    "body_name": "DeskStand"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "DS_ArchSk",
+    "offset": "stand_base_t"
+   }
+  },
+  {
+   "command": "sketch.rectangle.two_point",
+   "params": {
+    "p0": [
+     "(stand_x0) - (stand_arch_w)/2",
+     "(10.0 mm) - (98.0 mm)/2"
+    ],
+    "p1": [
+     "(stand_x0) + (stand_arch_w)/2",
+     "(10.0 mm) + (98.0 mm)/2"
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "DS_ArchSk",
+    "distance": "98.0 mm",
+    "operation": "cut",
+    "targets": [
+     "DeskStand"
+    ],
+    "name": "DS_CenterArch"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "DS_CheekLSk",
+    "offset": "stand_x0 - stand_w/2"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      -30.0,
+      0.0
+     ],
+     [
+      50.0,
+      0.0
+     ],
+     [
+      28.507,
+      66.971
+     ],
+     [
+      21.553,
+      69.781
+     ],
+     [
+      -15.405,
+      68.534
+     ],
+     [
+      -22.148,
+      51.845
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "DS_CheekLSk",
+    "distance": "stand_cheek",
+    "operation": "join",
+    "targets": [
+     "DeskStand"
+    ],
+    "name": "DS_CheekL"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "DS_CheekRSk",
+    "offset": "stand_x0 + stand_w/2"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      -30.0,
+      0.0
+     ],
+     [
+      50.0,
+      0.0
+     ],
+     [
+      28.507,
+      66.971
+     ],
+     [
+      21.553,
+      69.781
+     ],
+     [
+      -15.405,
+      68.534
+     ],
+     [
+      -22.148,
+      51.845
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "DS_CheekRSk",
+    "distance": "stand_cheek",
+    "direction": "negative",
+    "operation": "join",
+    "targets": [
+     "DeskStand"
+    ],
+    "name": "DS_CheekR"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "DS_WinSk",
+    "offset": "stand_x0 - stand_w/2 - 2.0"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      -11.0,
+      8.0
+     ],
+     [
+      37.0,
+      8.0
+     ],
+     [
+      27.0,
+      56.0
+     ],
+     [
+      6.0,
+      21.5
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "DS_WinSk",
+    "distance": "stand_w + 4.0",
+    "operation": "cut",
+    "targets": [
+     "DeskStand"
+    ],
+    "name": "DS_LegCutout"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "edges": [
+     [
+      72.4,
+      -26.22,
+      25.0
+     ],
+     [
+      147.6,
+      -26.22,
+      25.0
+     ],
+     [
+      72.4,
+      40.37,
+      30.0
+     ],
+     [
+      147.6,
+      40.37,
+      30.0
+     ]
+    ],
+    "radius": "3.0 mm",
+    "tangent_chain": false,
+    "body": "DeskStand",
+    "name": "DS_OuterFillets"
+   }
+  },
+  {
+   "command": "solid.chamfer",
+   "params": {
+    "edges": [
+     [
+      82.0,
+      -18.254,
+      50.272
+     ],
+     [
+      138.0,
+      -18.254,
+      50.272
+     ]
+    ],
+    "distance": "1.2 mm",
+    "tangent_chain": false,
+    "body": "DeskStand",
+    "name": "DS_CradleChamfers"
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "FrontBezel"
+    ],
+    "color": "#2b303a"
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "BackCover"
+    ],
+    "color": "#3e4656"
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "DeskStand"
+    ],
+    "color": "#4f6d8a"
+   }
+  },
+  {
+   "command": "body.print_face",
+   "params": {
+    "body": "FrontBezel",
+    "point": [
+     0.0,
+     -38.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "command": "body.print_face",
+   "params": {
+    "body": "BackCover",
+    "point": [
+     0.0,
+     -36.0,
+     28.8
+    ]
+   }
+  },
+  {
+   "command": "body.print_face",
+   "params": {
+    "body": "DeskStand",
+    "point": [
+     110.0,
+     10.0,
+     0.0
+    ]
+   }
+  }
+ ]
+}

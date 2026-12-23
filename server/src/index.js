@@ -1,3 +1,5 @@
+import fs from 'fs';
+import crypto from 'crypto';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -23,7 +25,17 @@ import {
   hashPassword,
   signToken,
   verifyToken,
-  requireAuth
+  requireAuth,
+  requireRole,
+  generateTotpSecret,
+  verifyTotpCode,
+  buildOtpAuthUri,
+  encryptSecret,
+  decryptSecret,
+  checkUserLockout,
+  recordFailedAuth,
+  resetFailedAuth,
+  authRateLimit
 } from './auth.js';
 import { parseVoiceCommand } from './voiceService.js';
 import { evaluateTelemetryRules, recordDeviceAlert } from './ruleEngine.js';
@@ -33,11 +45,16 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const WEB_DIR = path.resolve(__dirname, '../../web');
+const DEFAULT_CERT_DIR = path.resolve(__dirname, '../../infra/mosquitto/certs');
 
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/smart_room_aiot';
-const MQTT_URL = process.env.MQTT_URL || 'mqtt://127.0.0.1:1883';
-const DEFAULT_DEVICE_ID = 'es3c28p-01';
+const MQTT_URL = process.env.MQTT_URL || 'mqtts://127.0.0.1:8883';
+const HMI_DEVICE_ID = 'es3c28p-01';
+const SENSOR_DEVICE_ID = 'esp32-sensor-01';
+const ROOM_NODES = [HMI_DEVICE_ID, SENSOR_DEVICE_ID];
+const DEFAULT_DEVICE_ID = HMI_DEVICE_ID;
+const SCHEMA_VERSION = 1;
 
 const app = express();
 app.use(cors());
@@ -128,7 +145,7 @@ async function recordStateAuditIfChanged(prev, next, rawSource) {
 function resolveMatchingPendingCommands(deviceId, serializedState) {
   if (!serializedState || !serializedState.online) return;
   for (const entry of [...pendingCommands]) {
-    if (entry.deviceId !== deviceId) continue;
+    if (entry.acceptedDevices && !entry.acceptedDevices.includes(deviceId)) continue;
     const matches = Object.entries(entry.expected).every(
       ([key, val]) => serializedState[key] === val
     );
@@ -140,7 +157,45 @@ function resolveMatchingPendingCommands(deviceId, serializedState) {
   }
 }
 
-function publishAndAwaitConfirm(deviceId, cmd, expected, timeoutMs = COMMAND_CONFIRM_TIMEOUT_MS) {
+async function getAggregatedRoomState() {
+  const [hmiDoc, sensorDoc] = await Promise.all([
+    DeviceState.findOne({ deviceId: HMI_DEVICE_ID }).lean(),
+    DeviceState.findOne({ deviceId: SENSOR_DEVICE_ID }).lean()
+  ]);
+
+  const now = Date.now();
+  const isFresh = (doc) => Boolean(doc?.lastSeen && now - new Date(doc.lastSeen).getTime() < 15000);
+  const hmiOnline = isFresh(hmiDoc);
+  const sensorOnline = isFresh(sensorDoc);
+
+  // Chon trang thai dieu khien theo nut cap nhat moi nhat (uu tien sensor node neu cung thoi diem)
+  const hmiTime = hmiDoc?.updatedAt ? new Date(hmiDoc.updatedAt).getTime() : 0;
+  const sensorTime = sensorDoc?.updatedAt ? new Date(sensorDoc.updatedAt).getTime() : 0;
+  const primary =
+    sensorDoc && sensorTime >= hmiTime ? sensorDoc : hmiDoc || sensorDoc || { deviceId: DEFAULT_DEVICE_ID };
+
+  const latestTelemetry =
+    sensorDoc?.latestTelemetry && typeof sensorDoc.latestTelemetry.temp === 'number'
+      ? sensorDoc.latestTelemetry
+      : hmiDoc?.latestTelemetry || null;
+
+  return {
+    deviceId: primary.deviceId || DEFAULT_DEVICE_ID,
+    light: Boolean(primary.light),
+    fan: Boolean(primary.fan),
+    mode: primary.mode === 'MANUAL' ? 'MANUAL' : 'AUTO',
+    online: Boolean(hmiOnline || sensorOnline),
+    sensorsConnected: Boolean(sensorDoc?.sensorsConnected || hmiDoc?.sensorsConnected),
+    lastSeen:
+      sensorOnline && sensorDoc?.lastSeen
+        ? sensorDoc.lastSeen
+        : hmiDoc?.lastSeen || sensorDoc?.lastSeen || null,
+    latestTelemetry,
+    nodes: { hmiOnline, sensorOnline }
+  };
+}
+
+function publishAndAwaitConfirm(deviceId, cmd, expected, timeoutMs = COMMAND_CONFIRM_TIMEOUT_MS, acceptedDevices = ROOM_NODES) {
   return new Promise((resolve) => {
     const published = publishCommand(cmd);
     if (!published) {
@@ -150,6 +205,7 @@ function publishAndAwaitConfirm(deviceId, cmd, expected, timeoutMs = COMMAND_CON
 
     const entry = {
       deviceId,
+      acceptedDevices,
       expected,
       resolve: (result) => resolve({ ...result, published: true }),
       timer: null
@@ -175,16 +231,19 @@ async function ensureDefaults() {
     });
   }
 
-  let state = await DeviceState.findOne({ deviceId: DEFAULT_DEVICE_ID });
-  if (!state) {
-    state = await DeviceState.create({
-      deviceId: DEFAULT_DEVICE_ID,
-      light: false,
-      fan: false,
-      mode: config.mode,
-      online: false
-    });
+  for (const nodeId of ROOM_NODES) {
+    const exists = await DeviceState.findOne({ deviceId: nodeId });
+    if (!exists) {
+      await DeviceState.create({
+        deviceId: nodeId,
+        light: false,
+        fan: false,
+        mode: config.mode,
+        online: false
+      });
+    }
   }
+  const state = await getAggregatedRoomState();
   return { config, state };
 }
 
@@ -198,15 +257,58 @@ function serializeState(stateDoc) {
   };
 }
 
-const mqttClient = mqtt.connect(MQTT_URL, {
+const mqttConnectOptions = {
   reconnectPeriod: 3000,
   clientId: `smart_room_server_${Math.random().toString(16).slice(2, 8)}`
-});
+};
+
+if (MQTT_URL.startsWith('mqtts://')) {
+  const caPath = process.env.MQTT_CA_PATH
+    ? path.resolve(__dirname, '..', process.env.MQTT_CA_PATH)
+    : path.join(DEFAULT_CERT_DIR, 'ca.crt');
+  const certPath = process.env.MQTT_CERT_PATH
+    ? path.resolve(__dirname, '..', process.env.MQTT_CERT_PATH)
+    : path.join(DEFAULT_CERT_DIR, 'smartroom-server.crt');
+  const keyPath = process.env.MQTT_KEY_PATH
+    ? path.resolve(__dirname, '..', process.env.MQTT_KEY_PATH)
+    : path.join(DEFAULT_CERT_DIR, 'smartroom-server.key');
+
+  mqttConnectOptions.ca = fs.readFileSync(caPath);
+  mqttConnectOptions.cert = fs.readFileSync(certPath);
+  mqttConnectOptions.key = fs.readFileSync(keyPath);
+  mqttConnectOptions.rejectUnauthorized = true;
+}
+
+const mqttClient = mqtt.connect(MQTT_URL, mqttConnectOptions);
+
+const MQTT_SUB_TOPICS = [
+  'smartroom/+/telemetry',
+  'smartroom/+/state',
+  'smartroom/+/alert',
+  'smartroom/+/meta',
+  // Tuong thich nguoc tam thoi cho thiet bi chua nap lai firmware topic moi
+  'room/telemetry',
+  'room/state',
+  'room/alert'
+];
+
+function parseMqttTopic(topic) {
+  const parts = String(topic || '').split('/');
+  // Chuan Ch2 2.4.3: smartroom/<deviceId>/<channel>
+  if (parts.length === 3 && parts[0] === 'smartroom' && parts[1]) {
+    return { topicDeviceId: parts[1], channel: parts[2] };
+  }
+  // Legacy fallback: room/<channel>
+  if (parts.length === 2 && parts[0] === 'room') {
+    return { topicDeviceId: null, channel: parts[1] };
+  }
+  return { topicDeviceId: null, channel: null };
+}
 
 mqttClient.on('connect', () => {
   mqttConnected = true;
-  console.log(`[MQTT] Connected to ${MQTT_URL}`);
-  mqttClient.subscribe(['room/telemetry', 'room/state', 'room/alert'], (err) => {
+  console.log(`[MQTT] Connected securely to ${MQTT_URL}`);
+  mqttClient.subscribe(MQTT_SUB_TOPICS, { qos: 1 }, (err) => {
     if (err) console.error('[MQTT] Subscribe error:', err.message);
   });
 });
@@ -221,10 +323,12 @@ mqttClient.on('error', (err) => {
 
 mqttClient.on('message', async (topic, rawPayload) => {
   try {
+    const { topicDeviceId, channel } = parseMqttTopic(topic);
+    if (!channel) return;
     const data = JSON.parse(rawPayload.toString('utf8'));
-    const deviceId = data.deviceId || DEFAULT_DEVICE_ID;
+    const deviceId = topicDeviceId || data.deviceId || DEFAULT_DEVICE_ID;
 
-    if (topic === 'room/telemetry') {
+    if (channel === 'telemetry') {
       if (
         data.temp == null ||
         data.humid == null ||
@@ -237,11 +341,15 @@ mqttClient.on('message', async (topic, rawPayload) => {
       }
 
       const entry = await TelemetryLog.create({
+        schemaVersion: Number(data.schemaVersion || SCHEMA_VERSION),
         deviceId,
         temp: Number(data.temp),
         humid: Number(data.humid),
-        lux: Number(data.lux ?? 0),
-        motion: Number(data.motion ?? 0),
+        lux: data.lux != null && data.lux !== '' && Number.isFinite(Number(data.lux)) ? Number(data.lux) : null,
+        motion:
+          data.motion != null && data.motion !== '' && Number.isFinite(Number(data.motion))
+            ? Number(data.motion)
+            : null,
         light: Boolean(data.light),
         fan: Boolean(data.fan),
         mode: data.mode === 'MANUAL' ? 'MANUAL' : 'AUTO',
@@ -249,7 +357,7 @@ mqttClient.on('message', async (topic, rawPayload) => {
         ts: Number(data.ts || Math.floor(Date.now() / 1000))
       });
 
-      const state = await DeviceState.findOneAndUpdate(
+      await DeviceState.findOneAndUpdate(
         { deviceId },
         {
           $set: {
@@ -257,6 +365,7 @@ mqttClient.on('message', async (topic, rawPayload) => {
             fan: entry.fan,
             mode: entry.mode,
             online: true,
+            sensorsConnected: true,
             lastSeen: new Date(),
             latestTelemetry: entry.toObject()
           }
@@ -264,13 +373,14 @@ mqttClient.on('message', async (topic, rawPayload) => {
         { upsert: true, new: true }
       );
 
-      lastBroadcastOnline = true;
+      const aggregated = await getAggregatedRoomState();
+      lastBroadcastOnline = Boolean(aggregated.online);
       broadcast('telemetry', entry);
-      broadcast('state', serializeState(state));
+      broadcast('state', aggregated);
 
       const config = await RoomConfig.findOne({ key: 'default' });
       await evaluateTelemetryRules({ deviceId, entry, config, broadcast });
-    } else if (topic === 'room/state') {
+    } else if (channel === 'state') {
       const prevState = await DeviceState.findOne({ deviceId }).lean();
       const update =
         data.online === false
@@ -289,14 +399,30 @@ mqttClient.on('message', async (topic, rawPayload) => {
         { upsert: true, new: true }
       );
       const serialized = serializeState(state);
-      lastBroadcastOnline = Boolean(serialized?.online);
-      broadcast('state', serialized);
-      resolveMatchingPendingCommands(deviceId, serialized);
+      const aggregated = await getAggregatedRoomState();
+      lastBroadcastOnline = Boolean(aggregated.online);
+      broadcast('state', aggregated);
+      resolveMatchingPendingCommands(deviceId, aggregated);
+
+      // Dong bo cam ung tu Nut 1 (ES3C28P) sang Nut 2 (esp32-sensor-01) de dong/ngat Relay tuc thi
+      if (deviceId === HMI_DEVICE_ID && data.online !== false && data.source === 'touch') {
+        const fwdCmd = { source: 'touch' };
+        if (typeof data.light === 'boolean') fwdCmd.light = data.light;
+        if (typeof data.fan === 'boolean') fwdCmd.fan = data.fan;
+        if (data.mode === 'AUTO' || data.mode === 'MANUAL') fwdCmd.mode = data.mode;
+        publishCommand(fwdCmd, SENSOR_DEVICE_ID);
+      }
 
       if (data.online !== false && data.source !== 'heartbeat') {
         await recordStateAuditIfChanged(prevState, serialized, data.source);
       }
-    } else if (topic === 'room/alert') {
+    } else if (channel === 'meta') {
+      await DeviceState.findOneAndUpdate(
+        { deviceId },
+        { $set: { meta: { ...data, updatedAt: new Date().toISOString() } } },
+        { upsert: true }
+      );
+    } else if (channel === 'alert') {
       await recordDeviceAlert({
         deviceId,
         type: data.type || 'DEVICE_ALERT',
@@ -311,55 +437,246 @@ mqttClient.on('message', async (topic, rawPayload) => {
   }
 });
 
-function publishCommand(payload) {
+function publishCommand(payload, targetDeviceId = null) {
   if (!mqttConnected) return false;
-  mqttClient.publish('room/command', JSON.stringify(payload));
+  const envelope = {
+    schemaVersion: SCHEMA_VERSION,
+    cmdId: crypto.randomUUID(),
+    ts: Math.floor(Date.now() / 1000),
+    ...payload
+  };
+  const targets = targetDeviceId ? [targetDeviceId] : ROOM_NODES;
+  const raw = JSON.stringify(envelope);
+  for (const devId of targets) {
+    mqttClient.publish(`smartroom/${devId}/cmd`, raw, { qos: 1 });
+  }
   return true;
 }
 
 // ============================================================================
-// Authentication Endpoints (JWT HS256 + scrypt password hashing)
+// Authentication Endpoints (JWT HS256 iss/aud/refresh + RBAC + TOTP 2FA)
 // ============================================================================
 
-app.post('/api/auth/login', async (req, res) => {
-  const { username, password } = req.body || {};
+function serializeUser(user) {
+  return {
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    totpEnabled: Boolean(user.totpEnabled),
+    mustChangePassword: Boolean(user.mustChangePassword)
+  };
+}
+
+function issueSessionTokens(user) {
+  return {
+    token: signToken(user, { type: 'access' }),
+    refreshToken: signToken(user, { type: 'refresh' }),
+    user: serializeUser(user)
+  };
+}
+
+app.post('/api/auth/login', authRateLimit, async (req, res) => {
+  const { username, password, totpCode } = req.body || {};
   if (!username || !password) {
     return res.status(400).json({ ok: false, message: 'Vui lòng nhập đầy đủ tài khoản và mật khẩu.' });
   }
 
   const user = await AuthUser.findOne({ username: String(username).trim() });
+  if (user) {
+    const lock = checkUserLockout(user);
+    if (lock.locked) {
+      return res.status(429).json({
+        ok: false,
+        error: 'ACCOUNT_LOCKED',
+        message: `Tài khoản tạm khóa do nhập sai nhiều lần. Vui lòng thử lại sau ${lock.retryAfterSec} giây.`
+      });
+    }
+  }
+
   if (!user || !verifyPassword(String(password), user.passwordHash)) {
+    if (user) await recordFailedAuth(user);
     return res.status(401).json({ ok: false, message: 'Sai tài khoản hoặc mật khẩu.' });
   }
 
-  const token = signToken(user);
-  res.json({
-    ok: true,
-    token,
-    user: {
-      username: user.username,
-      displayName: user.displayName,
-      role: user.role
+  if (user.totpEnabled && user.totpSecretEnc) {
+    if (totpCode) {
+      const secret = decryptSecret(user.totpSecretEnc);
+      const result = verifyTotpCode(secret, totpCode, user.totpLastUsedStep);
+      if (!result.valid) {
+        await recordFailedAuth(user);
+        const msg =
+          result.reason === 'REPLAY_DETECTED'
+            ? 'Mã 2FA này đã được sử dụng. Vui lòng chờ chu kỳ 30 giây tiếp theo.'
+            : 'Mã xác thực 2FA không chính xác.';
+        return res.status(401).json({ ok: false, error: result.reason, message: msg });
+      }
+      user.totpLastUsedStep = result.step;
+      await resetFailedAuth(user);
+      return res.json({ ok: true, ...issueSessionTokens(user) });
     }
-  });
+
+    const tempToken = signToken(user, { type: 'preauth' });
+    return res.json({
+      ok: true,
+      requires2fa: true,
+      tempToken,
+      message: 'Vui lòng nhập mã xác thực 6 chữ số từ ứng dụng Authenticator.'
+    });
+  }
+
+  await resetFailedAuth(user);
+  res.json({ ok: true, ...issueSessionTokens(user) });
 });
 
-app.get('/api/auth/me', requireAuth, (req, res) => {
-  res.json({ ok: true, user: req.user });
+app.post('/api/auth/2fa/verify', authRateLimit, async (req, res) => {
+  const { tempToken, code } = req.body || {};
+  const payload = verifyToken(tempToken, 'preauth');
+  if (!payload) {
+    return res.status(401).json({
+      ok: false,
+      error: 'INVALID_PREAUTH',
+      message: 'Phiên xác thực 2FA đã hết hạn, vui lòng đăng nhập lại.'
+    });
+  }
+
+  const user = await AuthUser.findOne({ username: payload.username });
+  if (!user || !user.totpEnabled || !user.totpSecretEnc) {
+    return res.status(401).json({ ok: false, message: 'Tài khoản chưa bật 2FA.' });
+  }
+
+  const lock = checkUserLockout(user);
+  if (lock.locked) {
+    return res.status(429).json({
+      ok: false,
+      error: 'ACCOUNT_LOCKED',
+      message: `Tài khoản tạm khóa. Vui lòng thử lại sau ${lock.retryAfterSec} giây.`
+    });
+  }
+
+  const secret = decryptSecret(user.totpSecretEnc);
+  const result = verifyTotpCode(secret, code, user.totpLastUsedStep);
+  if (!result.valid) {
+    await recordFailedAuth(user);
+    const msg =
+      result.reason === 'REPLAY_DETECTED'
+        ? 'Mã 2FA này đã được sử dụng. Vui lòng chờ mã mới (30 giây).'
+        : 'Mã xác thực 2FA không chính xác.';
+    return res.status(401).json({ ok: false, error: result.reason, message: msg });
+  }
+
+  user.totpLastUsedStep = result.step;
+  await resetFailedAuth(user);
+  return res.json({ ok: true, ...issueSessionTokens(user) });
+});
+
+app.post('/api/auth/refresh', async (req, res) => {
+  const { refreshToken } = req.body || {};
+  const payload = verifyToken(refreshToken, 'refresh');
+  if (!payload) {
+    return res.status(401).json({
+      ok: false,
+      error: 'INVALID_REFRESH',
+      message: 'Phiên làm mới đã hết hạn, vui lòng đăng nhập lại.'
+    });
+  }
+  const user = await AuthUser.findOne({ username: payload.username });
+  if (!user) {
+    return res.status(401).json({ ok: false, error: 'USER_NOT_FOUND' });
+  }
+  return res.json({ ok: true, ...issueSessionTokens(user) });
+});
+
+app.get('/api/auth/me', requireAuth, async (req, res) => {
+  const user = await AuthUser.findOne({ username: req.user.username });
+  if (!user) {
+    return res.status(401).json({ ok: false, error: 'UNAUTHORIZED' });
+  }
+  res.json({ ok: true, user: serializeUser(user) });
 });
 
 app.post('/api/auth/change-password', requireAuth, async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
-  if (!currentPassword || !newPassword || String(newPassword).length < 6) {
-    return res.status(400).json({ ok: false, message: 'Mật khẩu mới cần tối thiểu 6 ký tự.' });
+  if (!currentPassword || !newPassword || String(newPassword).length < 8) {
+    return res.status(400).json({ ok: false, message: 'Mật khẩu mới cần tối thiểu 8 ký tự.' });
+  }
+  if (String(newPassword) === 'smartroom2026') {
+    return res.status(400).json({ ok: false, message: 'Không được sử dụng lại mật khẩu mặc định.' });
   }
   const user = await AuthUser.findOne({ username: req.user.username });
   if (!user || !verifyPassword(String(currentPassword), user.passwordHash)) {
     return res.status(401).json({ ok: false, message: 'Mật khẩu hiện tại không đúng.' });
   }
   user.passwordHash = hashPassword(String(newPassword));
+  user.mustChangePassword = false;
   await user.save();
-  res.json({ ok: true, message: 'Đã cập nhật mật khẩu thành công.' });
+  res.json({
+    ok: true,
+    message: 'Đã cập nhật mật khẩu thành công.',
+    user: serializeUser(user)
+  });
+});
+
+app.post('/api/auth/2fa/setup', requireAuth, async (req, res) => {
+  const user = await AuthUser.findOne({ username: req.user.username });
+  if (!user) return res.status(404).json({ ok: false, message: 'Không tìm thấy tài khoản.' });
+  const secret = generateTotpSecret();
+  user.totpPendingSecretEnc = encryptSecret(secret);
+  await user.save();
+  const otpauthUri = buildOtpAuthUri({
+    username: user.username,
+    secret,
+    issuer: 'SmartRoom-IT4735'
+  });
+  res.json({ ok: true, secret, otpauthUri });
+});
+
+app.post('/api/auth/2fa/enable', requireAuth, async (req, res) => {
+  const { code } = req.body || {};
+  const user = await AuthUser.findOne({ username: req.user.username });
+  if (!user || !user.totpPendingSecretEnc) {
+    return res.status(400).json({ ok: false, message: 'Chưa khởi tạo khóa 2FA. Hãy nhấn Thiết lập trước.' });
+  }
+  const secret = decryptSecret(user.totpPendingSecretEnc);
+  const result = verifyTotpCode(secret, code, -1);
+  if (!result.valid) {
+    return res.status(400).json({ ok: false, message: 'Mã xác thực 6 chữ số không đúng.' });
+  }
+  user.totpSecretEnc = user.totpPendingSecretEnc;
+  user.totpPendingSecretEnc = '';
+  user.totpEnabled = true;
+  user.totpLastUsedStep = result.step;
+  await user.save();
+  res.json({
+    ok: true,
+    message: 'Đã kích hoạt xác thực 2 lớp (TOTP 2FA).',
+    user: serializeUser(user)
+  });
+});
+
+app.post('/api/auth/2fa/disable', requireAuth, async (req, res) => {
+  const { password, code } = req.body || {};
+  const user = await AuthUser.findOne({ username: req.user.username });
+  if (!user || !user.totpEnabled) {
+    return res.status(400).json({ ok: false, message: 'Tài khoản hiện chưa bật 2FA.' });
+  }
+  if (!password || !verifyPassword(String(password), user.passwordHash)) {
+    return res.status(401).json({ ok: false, message: 'Mật khẩu xác nhận không đúng.' });
+  }
+  const secret = decryptSecret(user.totpSecretEnc);
+  const result = verifyTotpCode(secret, code, user.totpLastUsedStep);
+  if (!result.valid) {
+    return res.status(401).json({ ok: false, message: 'Mã 2FA xác nhận không hợp lệ.' });
+  }
+  user.totpEnabled = false;
+  user.totpSecretEnc = '';
+  user.totpPendingSecretEnc = '';
+  user.totpLastUsedStep = -1;
+  await user.save();
+  res.json({
+    ok: true,
+    message: 'Đã tắt xác thực 2 lớp (TOTP 2FA).',
+    user: serializeUser(user)
+  });
 });
 
 // ============================================================================
@@ -378,7 +695,7 @@ app.get('/api/health', (req, res) => {
 app.get('/api/state', requireAuth, async (req, res) => {
   const { config, state } = await ensureDefaults();
   res.json({
-    state: serializeState(state),
+    state,
     config
   });
 });
@@ -389,7 +706,7 @@ app.get('/api/config', async (req, res) => {
   res.json(config);
 });
 
-app.put('/api/config', requireAuth, async (req, res) => {
+app.put('/api/config', requireAuth, requireRole('admin'), async (req, res) => {
   const { tempThreshold, luxThreshold, pirTimeoutSec, mode } = req.body || {};
   const patch = {};
   if (Number.isFinite(Number(tempThreshold))) patch.tempThreshold = Number(tempThreshold);
@@ -420,7 +737,7 @@ app.put('/api/config', requireAuth, async (req, res) => {
   res.json({ ...config.toObject(), deviceSynced: isOnline });
 });
 
-app.post('/api/command', requireAuth, async (req, res) => {
+app.post('/api/command', requireAuth, requireRole('admin'), async (req, res) => {
   const { light, fan, mode, source } = req.body || {};
   const cmd = { source: source || 'web' };
   const expected = {};
@@ -547,8 +864,8 @@ app.get('/api/telemetry', requireAuth, async (req, res) => {
       createdAt: b._id,
       temp: Number(b.temp.toFixed(1)),
       humid: Number(b.humid.toFixed(1)),
-      lux: Math.round(b.lux),
-      motion: b.motion,
+      lux: b.lux == null ? null : Math.round(b.lux),
+      motion: b.motion == null ? null : b.motion,
       samples: b.count
     }));
     return res.json(rows);
@@ -606,7 +923,7 @@ app.get('/api/alerts', requireAuth, async (req, res) => {
   res.json(rows);
 });
 
-app.post('/api/alerts/:id/ack', requireAuth, async (req, res) => {
+app.post('/api/alerts/:id/ack', requireAuth, requireRole('admin'), async (req, res) => {
   const alert = await Alert.findByIdAndUpdate(
     req.params.id,
     { $set: { status: 'ACKNOWLEDGED', acknowledgedAt: new Date() } },
@@ -617,7 +934,7 @@ app.post('/api/alerts/:id/ack', requireAuth, async (req, res) => {
   res.json({ ok: true, alert });
 });
 
-app.post('/api/alerts/:id/clear', requireAuth, async (req, res) => {
+app.post('/api/alerts/:id/clear', requireAuth, requireRole('admin'), async (req, res) => {
   const alert = await Alert.findByIdAndUpdate(
     req.params.id,
     { $set: { status: 'CLEARED', clearedAt: new Date() } },
@@ -639,7 +956,7 @@ app.get('/api/schedules', requireAuth, async (req, res) => {
   res.json(rows);
 });
 
-app.post('/api/schedules', requireAuth, async (req, res) => {
+app.post('/api/schedules', requireAuth, requireRole('admin'), async (req, res) => {
   const { kind, target, action, minutes, timeOfDay } = req.body || {};
   if (!['countdown', 'daily'].includes(kind)) {
     return res.status(400).json({ ok: false, message: 'Loại lịch phải là countdown hoặc daily.' });
@@ -689,14 +1006,14 @@ app.post('/api/schedules', requireAuth, async (req, res) => {
   res.status(201).json({ ok: true, schedule });
 });
 
-app.delete('/api/schedules/:id', requireAuth, async (req, res) => {
+app.delete('/api/schedules/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const deleted = await Schedule.findByIdAndDelete(req.params.id);
   if (!deleted) return res.status(404).json({ ok: false, message: 'Không tìm thấy lịch hẹn.' });
   broadcast('schedules_changed', { id: deleted._id });
   res.json({ ok: true });
 });
 
-app.post('/api/voice-command', requireAuth, async (req, res) => {
+app.post('/api/voice-command', requireAuth, requireRole('admin'), async (req, res) => {
   let text = '';
   let audioBase64 = '';
   let mimeType = 'audio/wav';
@@ -713,31 +1030,109 @@ app.post('/api/voice-command', requireAuth, async (req, res) => {
     deviceId = req.body.deviceId || 'web-client';
   }
 
-  const result = await parseVoiceCommand({ text, audioBase64, mimeType });
+  const { config: currentConfig, state: currentStateDoc } = await ensureDefaults();
+  const serializedCurrent = serializeState(currentStateDoc);
+  const activeSchedules = await Schedule.find({ enabled: true }).sort({ createdAt: -1 }).lean();
+
+  const result = await parseVoiceCommand({
+    text,
+    audioBase64,
+    mimeType,
+    context: {
+      state: serializedCurrent,
+      config: currentConfig,
+      schedules: activeSchedules
+    }
+  });
+
+  // 1. Hủy toàn bộ lịch hẹn giờ qua giọng nói
+  if (result.clearSchedules) {
+    const del = await Schedule.deleteMany({ enabled: true });
+    broadcast('schedules_changed', { cleared: true });
+    if (del.deletedCount === 0) {
+      result.reply_text = 'Hiện không có lịch hẹn giờ nào để hủy.';
+    } else {
+      result.reply_text = `Đã hủy ${del.deletedCount} lịch hẹn giờ đang hoạt động.`;
+    }
+  }
+
+  // 2. Tạo lịch hẹn giờ qua giọng nói (1 câu thay 6 thao tác bấm)
+  if (result.schedule) {
+    const sched = result.schedule;
+    const targetNames = { light: 'đèn phòng', fan: 'quạt làm mát', all: 'đèn và quạt' };
+    const actionLabel = sched.action === 'ON' ? 'Bật' : 'Tắt';
+    let runAt = null;
+    let cleanTime = '';
+    let title = '';
+
+    if (sched.kind === 'countdown') {
+      runAt = new Date(Date.now() + Math.round(sched.minutes * 60 * 1000));
+      const hhmm = runAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+      title = `${actionLabel} ${targetNames[sched.target]} lúc ${hhmm} (sau ${Math.round(sched.minutes)} phút)`;
+      result.reply_text = `Đã hẹn giờ ${actionLabel.toLowerCase()} ${targetNames[sched.target]} sau ${Math.round(sched.minutes)} phút (lúc ${hhmm}).`;
+    } else {
+      cleanTime = sched.timeOfDay;
+      title = `${actionLabel} ${targetNames[sched.target]} hằng ngày lúc ${cleanTime}`;
+      result.reply_text = `Đã đặt lịch hằng ngày ${actionLabel.toLowerCase()} ${targetNames[sched.target]} lúc ${cleanTime}.`;
+    }
+
+    const createdSched = await Schedule.create({
+      deviceId: DEFAULT_DEVICE_ID,
+      title,
+      kind: sched.kind,
+      target: sched.target,
+      action: sched.action,
+      runAt,
+      timeOfDay: cleanTime,
+      enabled: true,
+      createdBy: req.user?.username || 'admin'
+    });
+    broadcast('schedules_changed', { id: createdSched._id });
+  }
+
+  // 3. Đổi ngưỡng tự động hóa qua giọng nói
+  if (result.configPatch && Object.keys(result.configPatch).length > 0) {
+    const updatedCfg = await RoomConfig.findOneAndUpdate(
+      { key: 'default' },
+      { $set: result.configPatch },
+      { upsert: true, new: true }
+    );
+    if (serializedCurrent?.online) {
+      publishCommand({
+        tempThreshold: updatedCfg.tempThreshold,
+        luxThreshold: updatedCfg.luxThreshold,
+        pirTimeoutSec: updatedCfg.pirTimeoutSec,
+        mode: updatedCfg.mode,
+        source: 'voice'
+      });
+    }
+    broadcast('config', updatedCfg);
+  }
+
+  // 4. Thực thi lệnh điều khiển / kịch bản ngữ cảnh (có xác nhận thật từ ES3C28P)
   const cmd = { source: 'voice' };
   const expected = {};
 
-  if (typeof result.actions.light === 'boolean') {
+  if (typeof result.actions?.light === 'boolean') {
     cmd.light = result.actions.light;
     expected.light = result.actions.light;
   }
-  if (typeof result.actions.fan === 'boolean') {
+  if (typeof result.actions?.fan === 'boolean') {
     cmd.fan = result.actions.fan;
     expected.fan = result.actions.fan;
   }
-  if (result.actions.mode === 'AUTO' || result.actions.mode === 'MANUAL') {
+  if (result.actions?.mode === 'AUTO' || result.actions?.mode === 'MANUAL') {
     cmd.mode = result.actions.mode;
     expected.mode = result.actions.mode;
   }
 
   if (Object.keys(expected).length > 0) {
-    const { state: currentState } = await ensureDefaults();
-    if (!serializeState(currentState)?.online) {
+    if (!serializedCurrent?.online) {
       result.reply_code = 'DEVICE_OFFLINE';
       result.reply_text = 'Thiết bị ES3C28P đang ngoại tuyến, không thể thực hiện lệnh ngay lúc này.';
     } else {
       lastCommandActor = { username: req.user?.username || 'admin', at: Date.now() };
-  const confirm = await publishAndAwaitConfirm(DEFAULT_DEVICE_ID, cmd, expected);
+      const confirm = await publishAndAwaitConfirm(DEFAULT_DEVICE_ID, cmd, expected);
       if (confirm.confirmed && expected.mode) {
         await RoomConfig.findOneAndUpdate(
           { key: 'default' },
@@ -768,6 +1163,45 @@ app.get('/api/voice-logs', requireAuth, async (req, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit || 20), 1), 100);
   const rows = await VoiceLog.find().sort({ createdAt: -1 }).limit(limit).lean();
   res.json(rows);
+});
+
+// ============================================================================
+// Quyen rieng tu & Xoa du lieu ca nhan (Luat BVDLCN 2025 & ETSI 5.8 / 5.11)
+// ============================================================================
+
+app.delete('/api/privacy/voice-logs', requireAuth, requireRole('admin'), async (req, res) => {
+  const result = await VoiceLog.deleteMany({});
+  broadcast('voice_cleared', { deletedCount: result.deletedCount });
+  res.json({
+    ok: true,
+    deletedCount: result.deletedCount,
+    message: `Đã xóa ${result.deletedCount} bản ghi lịch sử giọng nói.`
+  });
+});
+
+app.delete('/api/privacy/my-data', requireAuth, requireRole('admin'), async (req, res) => {
+  const scopes = Array.isArray(req.body?.scopes)
+    ? req.body.scopes
+    : ['voice', 'telemetry', 'audit'];
+  const deleted = { voiceLogs: 0, telemetryLogs: 0, auditLogs: 0 };
+
+  if (scopes.includes('voice')) {
+    deleted.voiceLogs = (await VoiceLog.deleteMany({})).deletedCount;
+    broadcast('voice_cleared', { deletedCount: deleted.voiceLogs });
+  }
+  if (scopes.includes('telemetry')) {
+    deleted.telemetryLogs = (await TelemetryLog.deleteMany({})).deletedCount;
+    await DeviceState.updateMany({}, { $set: { latestTelemetry: null } });
+  }
+  if (scopes.includes('audit')) {
+    deleted.auditLogs = (await AuditLog.deleteMany({})).deletedCount;
+  }
+  broadcast('data_cleared', { scopes, deleted });
+  res.json({
+    ok: true,
+    deleted,
+    message: 'Đã xóa dữ liệu cá nhân theo yêu cầu.'
+  });
 });
 
 async function processDueSchedules() {
@@ -828,17 +1262,22 @@ async function start() {
 
     setInterval(async () => {
       try {
-        const state = await DeviceState.findOne({ deviceId: DEFAULT_DEVICE_ID });
-        if (!state) return;
-        const serialized = serializeState(state);
-        if (!serialized.online && (lastBroadcastOnline || state.online)) {
-          lastBroadcastOnline = false;
-          if (state.online) {
-            await DeviceState.updateOne({ deviceId: DEFAULT_DEVICE_ID }, { $set: { online: false } });
+        const docs = await DeviceState.find({ deviceId: { $in: ROOM_NODES } });
+        const now = Date.now();
+        let anyStaleReset = false;
+        for (const doc of docs) {
+          const fresh = doc.lastSeen && now - new Date(doc.lastSeen).getTime() < 15000;
+          if (!fresh && doc.online) {
+            await DeviceState.updateOne({ _id: doc._id }, { $set: { online: false } });
+            anyStaleReset = true;
           }
-          broadcast('state', { ...serialized, online: false });
+        }
+        const aggregated = await getAggregatedRoomState();
+        if (anyStaleReset || (!aggregated.online && lastBroadcastOnline)) {
+          lastBroadcastOnline = Boolean(aggregated.online);
+          broadcast('state', aggregated);
         } else {
-          lastBroadcastOnline = Boolean(serialized.online);
+          lastBroadcastOnline = Boolean(aggregated.online);
         }
       } catch (err) {
         console.error('[Heartbeat Check]', err.message);

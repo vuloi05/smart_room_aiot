@@ -45,3 +45,21 @@ Tài liệu đối chiếu từ boot log thực tế qua USB (`SKU=freenove-esp3
 | **PIR AM312** | `IO2` (`Expansion`) + `3.3V` + `GND` | Digital `HIGH/LOW` (3.3V) | Phát hiện có người trong phòng |
 | **Relay 2 kênh (kích 3.3V)** | Kênh 1: `IO3` (Đèn 5V)<br>Kênh 2: `IO14` (Quạt 5V) | Digital `OUTPUT` | Đóng/ngắt đèn bàn 5V và quạt mini 5V an toàn |
 | **Dự phòng / Gas MQ-2** | `IO21` (`Expansion`) | ADC1 / Digital | Mở rộng cảm biến khí gas hoặc nút nhấn ngoài |
+
+---
+
+## 4. Sơ đồ đấu nối thực tế Nút 2 (`ESP32 DEVKITV1` — `esp32-sensor-01`)
+
+Nút 2 chạy độc lập ở `firmware_node2/` (kết nối MQTTS `8883` mTLS bằng chứng thư `esp32-sensor-01`), tách rời cảm biến nhiệt/ẩm khỏi vỏ màn hình `ES3C28P` để tránh sai số nhiệt.
+
+| Linh kiện | Chân / màu dây thực tế | Nối vào `ESP32 DEVKITV1` | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| **`SHT30-IIC`** | Dây **Nâu** (`VCC`) / **Đen** (`GND`) | `3V3` / `GND` | Đúng theo tem `SHT30 传感器` gắn trên dây |
+| *(I2C `0x44`)* | Dây **Vàng** (`DATA/SDA`) / **Xanh dương** (`CLK/SCL`) | `D21` (`GPIO 21`) / `D22` (`GPIO 22`) | Tự đọc CRC-8 mỗi 3 giây |
+| **`BH1750`** *(tuỳ chọn)* | `VCC` / `GND` / `SDA` / `SCL` (`ADDR` bỏ trống) | `3V3` / `GND` / `D21` / `D22` | Chưa hàn chân header; code tự dò lại mỗi 30s (khi chưa gắn gửi `lux: null`) |
+| **`PIR HC-SR501`** | `VCC` (sát diode cam) / `OUT` (giữa) / `GND` | `VIN (5V)` / `D27` (`GPIO 27`) / `GND` | Jumper vàng ở vị trí `H`; kiểm tra nhãn dưới chụp cầu trắng trước khi cấp nguồn |
+| **`2 Relay CW-026`** | `DC+` / `DC-` / `IN1` (Đèn) / `IN2` (Quạt) | `VIN (5V)` / `GND` / `D25` / `D26` | Jumper `S1`/`S2` giữ ở **`High`** (`RELAY_ACTIVE_HIGH = 1`) |
+| **`LED MKE-M01`** | Đen (`-`) / Đỏ (`+`) / Vàng (`S` qua Relay 1) | `GND` / `3V3` / `COM1 → 3V3`, `NO1 → Vàng (S)` | Giả lập đèn phòng an toàn qua tiếp điểm Relay 1 |
+
+> [!WARNING]
+> **Breadboard 830 lỗ bị ngắt đôi đường nguồn đỏ/xanh ở hàng số 30.** Hãy cắm toàn bộ nguồn vào cùng 1 nửa (hoặc bắc cầu 2 dây ngắn nối qua khoảng trống ở giữa).

@@ -5,6 +5,10 @@ skills/
 firmware/.pio/
 firmware/.vscode/
 firmware/src/secrets.h
+firmware_node2/.pio/
+firmware_node2/.vscode/
+firmware_node2/src/secrets.h
+firmware_node2/src/certs.h
 
 # Node.js Backend
 server/node_modules/
@@ -12,6 +16,13 @@ server/.env
 
 # Docker persistent volumes
 infra/data/
+
+# TLS / mTLS Certificates & Secrets
+infra/mosquitto/certs/
+infra/mosquitto/passwd
+firmware/src/certs.h
+*.key
+*.srl
 
 # Audio / Logs / OS
 *.wav

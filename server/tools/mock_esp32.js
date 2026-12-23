@@ -1,20 +1,35 @@
 /**
  * Gia lap thiet bi ESP32-S3 ES3C28P chay doc lap de kiem thu Backend & Web:
  * - Goi GET /api/config luc khoi dong
- * - Ket noi MQTT broker (room/telemetry, room/command, room/state, room/alert)
- * - Mo phong che do AUTO/MANUAL khi nhiet do hoac anh sang thay doi
+ * - Ket noi MQTTS 8883 voi xac thuc 2 chieu mTLS (Internal CA + es3c28p-01.crt/.key)
+ * - Topic phan cap chuan Ch2 2.4.3: smartroom/<deviceId>/{telemetry,state,cmd,alert,meta}
+ * - Mo phong che do AUTO/MANUAL + khu trung cmdId (QoS 1)
  */
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import mqtt from 'mqtt';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DEFAULT_CERT_DIR = path.resolve(__dirname, '../../infra/mosquitto/certs');
+
 const API_URL = process.env.API_URL || 'http://127.0.0.1:3000';
-const MQTT_URL = process.env.MQTT_URL || 'mqtt://127.0.0.1:1883';
-const DEVICE_ID = 'es3c28p-01';
+const MQTT_URL = process.env.MQTT_URL || 'mqtts://127.0.0.1:8883';
+const DEVICE_ID = process.env.DEVICE_ID || 'es3c28p-01';
+const SCHEMA_VERSION = 1;
+
+const TOPIC_TELEMETRY = `smartroom/${DEVICE_ID}/telemetry`;
+const TOPIC_STATE = `smartroom/${DEVICE_ID}/state`;
+const TOPIC_CMD = `smartroom/${DEVICE_ID}/cmd`;
+const TOPIC_META = `smartroom/${DEVICE_ID}/meta`;
 
 let config = { tempThreshold: 30.0, luxThreshold: 120, pirTimeoutSec: 15, mode: 'AUTO' };
 let light = false;
 let fan = false;
 let mode = 'AUTO';
 let step = 0;
+let lastCmdId = '';
 
 async function loadInitialConfig() {
   try {
@@ -32,18 +47,66 @@ async function loadInitialConfig() {
 
 await loadInitialConfig();
 
-const client = mqtt.connect(MQTT_URL, { clientId: `mock_${DEVICE_ID}_${Date.now()}` });
+const mqttOpts = {
+  clientId: `mock_${DEVICE_ID}_${Date.now()}`,
+  will: {
+    topic: TOPIC_STATE,
+    payload: JSON.stringify({
+      schemaVersion: SCHEMA_VERSION,
+      deviceId: DEVICE_ID,
+      online: false,
+      source: 'lwt',
+      ts: Math.floor(Date.now() / 1000)
+    }),
+    qos: 1,
+    retain: false
+  }
+};
+
+if (MQTT_URL.startsWith('mqtts://')) {
+  const caPath = process.env.MQTT_CA_PATH || path.join(DEFAULT_CERT_DIR, 'ca.crt');
+  const certPath = process.env.MQTT_CERT_PATH || path.join(DEFAULT_CERT_DIR, `${DEVICE_ID}.crt`);
+  const keyPath = process.env.MQTT_KEY_PATH || path.join(DEFAULT_CERT_DIR, `${DEVICE_ID}.key`);
+  mqttOpts.ca = fs.readFileSync(caPath);
+  mqttOpts.cert = fs.readFileSync(certPath);
+  mqttOpts.key = fs.readFileSync(keyPath);
+  mqttOpts.rejectUnauthorized = true;
+}
+
+const client = mqtt.connect(MQTT_URL, mqttOpts);
 
 function publishState(source = 'auto') {
   client.publish(
-    'room/state',
-    JSON.stringify({ deviceId: DEVICE_ID, light, fan, mode, source, ts: Math.floor(Date.now() / 1000) })
+    TOPIC_STATE,
+    JSON.stringify({
+      schemaVersion: SCHEMA_VERSION,
+      deviceId: DEVICE_ID,
+      light,
+      fan,
+      mode,
+      online: true,
+      sensorsConnected: true,
+      source,
+      ts: Math.floor(Date.now() / 1000)
+    }),
+    { qos: 1 }
   );
 }
 
 client.on('connect', () => {
-  console.log('[MockESP32] Connected to MQTT:', MQTT_URL);
-  client.subscribe('room/command');
+  console.log('[MockESP32] Connected to MQTTS:', MQTT_URL);
+  client.subscribe(TOPIC_CMD, { qos: 1 });
+  client.publish(
+    TOPIC_META,
+    JSON.stringify({
+      schemaVersion: SCHEMA_VERSION,
+      deviceId: DEVICE_ID,
+      fwVersion: 'mock-2.0.0',
+      chip: 'MOCK-ESP32-S3',
+      ts: Math.floor(Date.now() / 1000)
+    }),
+    { qos: 1, retain: true }
+  );
   publishState('boot');
 
   setInterval(() => {
@@ -64,6 +127,7 @@ client.on('connect', () => {
     }
 
     const telemetry = {
+      schemaVersion: SCHEMA_VERSION,
       deviceId: DEVICE_ID,
       temp,
       humid,
@@ -75,16 +139,22 @@ client.on('connect', () => {
       mock: true,
       ts: Math.floor(Date.now() / 1000)
     };
-    client.publish('room/telemetry', JSON.stringify(telemetry));
-    console.log('[MockESP32] PUB room/telemetry:', JSON.stringify(telemetry));
+    client.publish(TOPIC_TELEMETRY, JSON.stringify(telemetry), { qos: 0 });
+    console.log(`[MockESP32] PUB ${TOPIC_TELEMETRY}:`, JSON.stringify(telemetry));
   }, 3000);
 });
 
 client.on('message', (topic, buf) => {
-  if (topic !== 'room/command') return;
+  if (topic !== TOPIC_CMD) return;
   try {
     const cmd = JSON.parse(buf.toString('utf8'));
-    console.log('[MockESP32] SUB room/command:', cmd);
+    if (cmd.cmdId && cmd.cmdId === lastCmdId) {
+      console.log('[MockESP32] Duplicate cmdId ignored:', cmd.cmdId);
+      return;
+    }
+    if (cmd.cmdId) lastCmdId = cmd.cmdId;
+
+    console.log(`[MockESP32] SUB ${TOPIC_CMD}:`, cmd);
     if (typeof cmd.tempThreshold === 'number') config.tempThreshold = cmd.tempThreshold;
     if (typeof cmd.luxThreshold === 'number') config.luxThreshold = cmd.luxThreshold;
     if (typeof cmd.pirTimeoutSec === 'number') config.pirTimeoutSec = cmd.pirTimeoutSec;

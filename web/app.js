@@ -1,5 +1,6 @@
 const API_BASE = '/api';
 const TOKEN_STORAGE_KEY = 'smart_room_jwt';
+const REFRESH_TOKEN_STORAGE_KEY = 'smart_room_refresh_jwt';
 
 const el = {
   authScreen: document.getElementById('authScreen'),
@@ -7,9 +8,38 @@ const el = {
   loginForm: document.getElementById('loginForm'),
   loginUsername: document.getElementById('loginUsername'),
   loginPassword: document.getElementById('loginPassword'),
+  totpStep: document.getElementById('totpStep'),
+  loginTotpCode: document.getElementById('loginTotpCode'),
+  btnLoginBack: document.getElementById('btnLoginBack'),
   loginError: document.getElementById('loginError'),
   btnLoginSubmit: document.getElementById('btnLoginSubmit'),
+  btnSecurity: document.getElementById('btnSecurity'),
   btnLogout: document.getElementById('btnLogout'),
+  securityModal: document.getElementById('securityModal'),
+  btnCloseSecurity: document.getElementById('btnCloseSecurity'),
+  securityUserMeta: document.getElementById('securityUserMeta'),
+  defaultPwdBanner: document.getElementById('defaultPwdBanner'),
+  changePasswordForm: document.getElementById('changePasswordForm'),
+  secCurrentPwd: document.getElementById('secCurrentPwd'),
+  secNewPwd: document.getElementById('secNewPwd'),
+  btnChangePwd: document.getElementById('btnChangePwd'),
+  pwdStatus: document.getElementById('pwdStatus'),
+  totpStatusBadge: document.getElementById('totpStatusBadge'),
+  totpOffControls: document.getElementById('totpOffControls'),
+  totpOnControls: document.getElementById('totpOnControls'),
+  btnSetupTotp: document.getElementById('btnSetupTotp'),
+  totpSetupBox: document.getElementById('totpSetupBox'),
+  totpSecretText: document.getElementById('totpSecretText'),
+  totpEnableCode: document.getElementById('totpEnableCode'),
+  btnEnableTotp: document.getElementById('btnEnableTotp'),
+  totpDisablePwd: document.getElementById('totpDisablePwd'),
+  totpDisableCode: document.getElementById('totpDisableCode'),
+  btnDisableTotp: document.getElementById('btnDisableTotp'),
+  totpFeedback: document.getElementById('totpFeedback'),
+  privacySection: document.getElementById('privacySection'),
+  btnClearVoiceLogs: document.getElementById('btnClearVoiceLogs'),
+  btnClearAllData: document.getElementById('btnClearAllData'),
+  privacyFeedback: document.getElementById('privacyFeedback'),
   currentUserLabel: document.getElementById('currentUserLabel'),
   connBadge: document.getElementById('connBadge'),
   connText: document.getElementById('connText'),
@@ -24,6 +54,8 @@ const el = {
   btnFan: document.getElementById('btnFan'),
   fanStateLabel: document.getElementById('fanStateLabel'),
   controlFeedback: document.getElementById('controlFeedback'),
+  btnVoiceTts: document.getElementById('btnVoiceTts'),
+  voiceTtsLabel: document.getElementById('voiceTtsLabel'),
   btnMic: document.getElementById('btnMic'),
   micBtnLabel: document.getElementById('micBtnLabel'),
   voiceFeedback: document.getElementById('voiceFeedback'),
@@ -87,6 +119,9 @@ const SOURCE_LABELS = {
 
 const appState = {
   token: localStorage.getItem(TOKEN_STORAGE_KEY) || '',
+  refreshToken: localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY) || '',
+  pendingTempToken: '',
+  ttsEnabled: localStorage.getItem('smart_room_tts') !== 'off',
   user: null,
   online: false,
   pendingCommand: false,
@@ -132,12 +167,47 @@ function getAuthHeaders(extra = {}) {
   return headers;
 }
 
-async function apiFetch(url, options = {}) {
+function saveTokens(token, refreshToken) {
+  if (token) {
+    appState.token = token;
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  }
+  if (refreshToken) {
+    appState.refreshToken = refreshToken;
+    localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
+  }
+}
+
+async function tryRefreshSession() {
+  if (!appState.refreshToken) return false;
+  try {
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: appState.refreshToken })
+    });
+    if (!res.ok) return false;
+    const body = await res.json().catch(() => ({}));
+    if (body.token) {
+      saveTokens(body.token, body.refreshToken);
+      if (body.user) appState.user = body.user;
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+async function apiFetch(url, options = {}, _retried = false) {
   const res = await fetch(url, {
     ...options,
     headers: getAuthHeaders(options.headers || {})
   });
   if (res.status === 401) {
+    if (!_retried && (await tryRefreshSession())) {
+      return apiFetch(url, options, true);
+    }
     logout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
     throw new Error('UNAUTHORIZED');
   }
@@ -169,18 +239,40 @@ function showLoginScreen(errorMessage = '') {
   }
 }
 
+function syncSecurityModalUi() {
+  const user = appState.user;
+  if (!user) return;
+  const isAdmin = user.role === 'admin';
+  el.securityUserMeta.textContent = `Tài khoản: ${user.username} • Quyền: ${isAdmin ? 'Quản trị (admin)' : 'Chỉ xem (viewer)'}`;
+  el.defaultPwdBanner.hidden = !user.mustChangePassword;
+  el.totpStatusBadge.textContent = user.totpEnabled ? 'Đang bật' : 'Chưa bật';
+  el.totpStatusBadge.className = user.totpEnabled ? 'status-pill is-ack' : 'status-pill is-cleared';
+  el.totpOffControls.hidden = Boolean(user.totpEnabled);
+  el.totpOnControls.hidden = !user.totpEnabled;
+  el.privacySection.hidden = !isAdmin;
+}
+
 function showDashboardScreen() {
   el.authScreen.hidden = true;
   el.appShell.hidden = false;
   if (appState.user) {
-    el.currentUserLabel.textContent = appState.user.username;
+    const roleTag = appState.user.role === 'admin' ? '' : ' (Chỉ xem)';
+    el.currentUserLabel.textContent = `${appState.user.username}${roleTag}`;
+    syncSecurityModalUi();
   }
 }
 
 function logout(reason = '') {
   appState.token = '';
+  appState.refreshToken = '';
+  appState.pendingTempToken = '';
   appState.user = null;
   localStorage.removeItem(TOKEN_STORAGE_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  if (el.securityModal) el.securityModal.hidden = true;
+  if (el.totpStep) el.totpStep.hidden = true;
+  if (el.btnLoginBack) el.btnLoginBack.hidden = true;
+  if (el.loginTotpCode) el.loginTotpCode.value = '';
   showLoginScreen(reason);
 }
 
@@ -212,11 +304,15 @@ function showControlFeedback(message, isError = false, autoHideMs = 0) {
 }
 
 function syncControlAvailability() {
-  const locked = !appState.online || appState.pendingCommand;
+  const isViewer = Boolean(appState.user && appState.user.role !== 'admin');
+  const locked = isViewer || !appState.online || appState.pendingCommand;
   el.btnLight.disabled = locked;
   el.btnFan.disabled = locked;
   el.btnModeAuto.disabled = locked;
   el.btnModeManual.disabled = locked;
+  if (el.btnSaveConfig) el.btnSaveConfig.disabled = isViewer;
+  if (el.btnAddSchedule) el.btnAddSchedule.disabled = isViewer;
+  if (el.btnMic) el.btnMic.disabled = isViewer;
 
   el.btnLight.classList.toggle('is-pending', appState.pendingCommand && appState.pendingTarget === 'light');
   el.btnFan.classList.toggle('is-pending', appState.pendingCommand && appState.pendingTarget === 'fan');
@@ -233,7 +329,9 @@ function syncControlAvailability() {
     el.fanStateLabel.textContent = appState.fan ? 'Đang bật' : 'Đang tắt';
   }
 
-  if (!appState.online) {
+  if (isViewer) {
+    showControlFeedback('Chế độ chỉ xem (viewer) — tài khoản không có quyền điều khiển thiết bị.', false);
+  } else if (!appState.online) {
     showControlFeedback('ES3C28P đang ngoại tuyến — tạm khóa điều khiển để tránh lệch trạng thái.', false);
   } else if (!controlFeedbackTimer) {
     showControlFeedback('');
@@ -249,7 +347,15 @@ function applyDeviceState(state) {
 
   el.deviceBadge.classList.toggle('is-online', appState.online);
   el.deviceBadge.classList.toggle('is-offline', !appState.online);
-  el.deviceText.textContent = appState.online ? 'ES3C28P trực tuyến' : 'ES3C28P ngoại tuyến';
+  if (state.nodes) {
+    const { hmiOnline, sensorOnline } = state.nodes;
+    if (hmiOnline && sensorOnline) el.deviceText.textContent = '2/2 nút trực tuyến';
+    else if (sensorOnline) el.deviceText.textContent = 'Nút cảm biến trực tuyến';
+    else if (hmiOnline) el.deviceText.textContent = 'ES3C28P trực tuyến';
+    else el.deviceText.textContent = 'Thiết bị ngoại tuyến';
+  } else {
+    el.deviceText.textContent = appState.online ? 'ES3C28P trực tuyến' : 'Thiết bị ngoại tuyến';
+  }
 
   el.btnLight.classList.toggle('is-on', appState.light);
   el.btnLight.setAttribute('aria-pressed', String(appState.light));
@@ -333,11 +439,23 @@ function applyTelemetry(data, pushChart = true) {
   el.metricHumid.textContent = humidVal.toFixed(1);
   el.metricHumidNote.textContent = getHumidNote(humidVal);
 
-  el.metricLux.textContent = String(luxVal);
-  el.metricLuxNote.textContent = luxVal < appState.luxThreshold ? 'Thiếu sáng' : 'Đủ sáng';
+  if (data.lux != null && Number.isFinite(Number(data.lux))) {
+    const luxVal = Math.round(Number(data.lux));
+    el.metricLux.textContent = String(luxVal);
+    el.metricLuxNote.textContent = luxVal < appState.luxThreshold ? 'Thiếu sáng' : 'Đủ sáng';
+  } else {
+    el.metricLux.textContent = '---';
+    el.metricLuxNote.textContent = 'Chưa gắn BH1750';
+  }
 
-  el.metricPir.textContent = hasMotion ? 'Có người' : 'Phòng trống';
-  el.metricPirNote.textContent = data.mock ? 'Dữ liệu mô phỏng' : 'Cảm biến thực tế';
+  if (data.motion != null && Number.isFinite(Number(data.motion))) {
+    const hasMotion = Number(data.motion) === 1;
+    el.metricPir.textContent = hasMotion ? 'Có người' : 'Phòng trống';
+    el.metricPirNote.textContent = data.mock ? 'Dữ liệu mô phỏng' : 'Cảm biến thực tế';
+  } else {
+    el.metricPir.textContent = '--';
+    el.metricPirNote.textContent = 'Chưa gắn PIR';
+  }
 
   el.rgbLedStatus.classList.toggle('is-warn', isOverTemp);
   el.rgbLedText.textContent = isOverTemp ? 'Cảnh báo nhiệt' : 'Đèn báo ổn định';
@@ -647,6 +765,29 @@ async function sendCommand(payload, target = null) {
   }
 }
 
+function syncTtsUi() {
+  if (!el.btnVoiceTts) return;
+  el.btnVoiceTts.classList.toggle('is-on', appState.ttsEnabled);
+  el.btnVoiceTts.setAttribute('aria-pressed', String(appState.ttsEnabled));
+  el.voiceTtsLabel.textContent = appState.ttsEnabled ? 'Đọc phản hồi' : 'Tắt tiếng';
+}
+
+function speakVietnamese(text) {
+  if (!appState.ttsEnabled || !text || typeof window.speechSynthesis === 'undefined') return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(String(text));
+    utter.lang = 'vi-VN';
+    utter.rate = 1.02;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const viVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('vi'));
+    if (viVoice) utter.voice = viVoice;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // ignore browser TTS restrictions
+  }
+}
+
 function showVoiceResult(transcript, replyText) {
   el.voiceFeedback.hidden = false;
   el.voiceTranscript.textContent = transcript || '';
@@ -668,7 +809,9 @@ async function submitVoiceText(text) {
 
     if (res.ok) {
       const data = await res.json();
-      showVoiceResult(`"${data.transcript || trimmed}"`, data.reply_text || 'Đã thực hiện lệnh.');
+      const reply = data.reply_text || 'Đã thực hiện lệnh.';
+      showVoiceResult(`"${data.transcript || trimmed}"`, reply);
+      speakVietnamese(reply);
     } else {
       showVoiceResult(`"${trimmed}"`, 'Không gửi được lệnh tới máy chủ.');
     }
@@ -700,10 +843,12 @@ async function submitVoiceAudio(blob) {
 
     if (res.ok) {
       const data = await res.json();
+      const reply = data.reply_text || 'Đã xử lý xong.';
       showVoiceResult(
         data.transcript ? `"${data.transcript}"` : 'Đã nhận âm thanh',
-        data.reply_text || 'Đã xử lý xong.'
+        reply
       );
+      speakVietnamese(reply);
     } else {
       showVoiceResult('Gửi âm thanh thất bại', 'Máy chủ không xử lý được yêu cầu.');
     }
@@ -875,6 +1020,20 @@ function connectWebSocket() {
         appState.voiceLogs = appState.voiceLogs.slice(0, 20);
         renderVoiceLogs();
       }
+      if (msg.event === 'voice_cleared') {
+        appState.voiceLogs = [];
+        renderVoiceLogs();
+      }
+      if (msg.event === 'data_cleared') {
+        if (msg.data?.scopes?.includes('audit')) {
+          appState.auditLogs = [];
+          renderAuditLogs();
+        }
+        if (msg.data?.scopes?.includes('telemetry')) {
+          initChart([]);
+          renderEmptyTelemetry();
+        }
+      }
     } catch (err) {
       console.error('WS parse error:', err);
     }
@@ -922,6 +1081,148 @@ function bindDashboardEventsOnce() {
   el.btnModeManual.addEventListener('click', () => sendCommand({ mode: 'MANUAL' }, 'mode'));
 
   el.btnLogout.addEventListener('click', () => logout(''));
+
+  el.btnSecurity.addEventListener('click', () => {
+    syncSecurityModalUi();
+    el.pwdStatus.textContent = '';
+    el.totpFeedback.textContent = '';
+    el.privacyFeedback.textContent = '';
+    el.securityModal.hidden = false;
+  });
+
+  el.btnCloseSecurity.addEventListener('click', () => {
+    el.securityModal.hidden = true;
+  });
+
+  el.securityModal.addEventListener('click', (e) => {
+    if (e.target === el.securityModal) el.securityModal.hidden = true;
+  });
+
+  el.changePasswordForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    el.pwdStatus.textContent = 'Đang cập nhật...';
+    el.btnChangePwd.disabled = true;
+    try {
+      const res = await apiFetch(`${API_BASE}/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: el.secCurrentPwd.value,
+          newPassword: el.secNewPwd.value
+        })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (body.user) appState.user = body.user;
+        el.secCurrentPwd.value = '';
+        el.secNewPwd.value = '';
+        syncSecurityModalUi();
+        el.pwdStatus.textContent = 'Đã đổi mật khẩu';
+      } else {
+        el.pwdStatus.textContent = body.message || 'Đổi mật khẩu thất bại';
+      }
+    } catch {
+      el.pwdStatus.textContent = 'Lỗi kết nối';
+    } finally {
+      el.btnChangePwd.disabled = false;
+    }
+  });
+
+  el.btnSetupTotp.addEventListener('click', async () => {
+    el.totpFeedback.textContent = 'Đang tạo khóa...';
+    try {
+      const res = await apiFetch(`${API_BASE}/auth/2fa/setup`, { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && body.secret) {
+        el.totpSecretText.textContent = body.secret;
+        el.totpSetupBox.hidden = false;
+        el.totpFeedback.textContent = 'Quét/nhập khóa vào Authenticator rồi xác nhận mã 6 số.';
+      } else {
+        el.totpFeedback.textContent = body.message || 'Không tạo được khóa 2FA';
+      }
+    } catch {
+      el.totpFeedback.textContent = 'Lỗi kết nối';
+    }
+  });
+
+  el.btnEnableTotp.addEventListener('click', async () => {
+    el.totpFeedback.textContent = 'Đang xác minh...';
+    try {
+      const res = await apiFetch(`${API_BASE}/auth/2fa/enable`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: el.totpEnableCode.value.trim() })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (body.user) appState.user = body.user;
+        el.totpEnableCode.value = '';
+        el.totpSetupBox.hidden = true;
+        syncSecurityModalUi();
+        el.totpFeedback.textContent = 'Đã bật 2FA thành công';
+      } else {
+        el.totpFeedback.textContent = body.message || 'Mã không hợp lệ';
+      }
+    } catch {
+      el.totpFeedback.textContent = 'Lỗi kết nối';
+    }
+  });
+
+  el.btnDisableTotp.addEventListener('click', async () => {
+    el.totpFeedback.textContent = 'Đang tắt 2FA...';
+    try {
+      const res = await apiFetch(`${API_BASE}/auth/2fa/disable`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          password: el.totpDisablePwd.value,
+          code: el.totpDisableCode.value.trim()
+        })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (body.user) appState.user = body.user;
+        el.totpDisablePwd.value = '';
+        el.totpDisableCode.value = '';
+        syncSecurityModalUi();
+        el.totpFeedback.textContent = 'Đã tắt 2FA';
+      } else {
+        el.totpFeedback.textContent = body.message || 'Tắt 2FA thất bại';
+      }
+    } catch {
+      el.totpFeedback.textContent = 'Lỗi kết nối';
+    }
+  });
+
+  el.btnClearVoiceLogs.addEventListener('click', async () => {
+    if (!window.confirm('Xóa toàn bộ lịch sử lệnh giọng nói?')) return;
+    try {
+      const res = await apiFetch(`${API_BASE}/privacy/voice-logs`, { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      el.privacyFeedback.textContent = res.ok
+        ? body.message || 'Đã xóa lịch sử giọng nói.'
+        : body.message || 'Không có quyền xóa.';
+    } catch {
+      el.privacyFeedback.textContent = 'Lỗi kết nối';
+    }
+  });
+
+  el.btnClearAllData.addEventListener('click', async () => {
+    if (!window.confirm('Xóa toàn bộ dữ liệu cảm biến, giọng nói và nhật ký hoạt động?')) return;
+    try {
+      const res = await apiFetch(`${API_BASE}/privacy/my-data`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scopes: ['voice', 'telemetry', 'audit'] })
+      });
+      const body = await res.json().catch(() => ({}));
+      el.privacyFeedback.textContent = res.ok
+        ? body.message || 'Đã xóa dữ liệu.'
+        : body.message || 'Không có quyền xóa.';
+    } catch {
+      el.privacyFeedback.textContent = 'Lỗi kết nối';
+    }
+  });
 
   el.configForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1041,6 +1342,18 @@ function bindDashboardEventsOnce() {
     }
   });
 
+  syncTtsUi();
+  if (el.btnVoiceTts) {
+    el.btnVoiceTts.addEventListener('click', () => {
+      appState.ttsEnabled = !appState.ttsEnabled;
+      localStorage.setItem('smart_room_tts', appState.ttsEnabled ? 'on' : 'off');
+      if (!appState.ttsEnabled && typeof window.speechSynthesis !== 'undefined') {
+        window.speechSynthesis.cancel();
+      }
+      syncTtsUi();
+    });
+  }
+
   setupVoiceControl();
 }
 
@@ -1120,13 +1433,48 @@ async function verifySessionAndStart() {
 }
 
 function setupLoginForm() {
+  el.btnLoginBack.addEventListener('click', () => {
+    appState.pendingTempToken = '';
+    el.totpStep.hidden = true;
+    el.btnLoginBack.hidden = true;
+    el.loginTotpCode.value = '';
+    el.loginError.hidden = true;
+    el.btnLoginSubmit.textContent = 'Đăng nhập';
+  });
+
   el.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     el.loginError.hidden = true;
     el.btnLoginSubmit.disabled = true;
-    el.btnLoginSubmit.textContent = 'Đang đăng nhập...';
+    el.btnLoginSubmit.textContent = appState.pendingTempToken ? 'Đang xác minh 2FA...' : 'Đang đăng nhập...';
 
     try {
+      if (appState.pendingTempToken) {
+        const res = await fetch(`${API_BASE}/auth/2fa/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tempToken: appState.pendingTempToken,
+            code: el.loginTotpCode.value.trim()
+          })
+        });
+        const body = await res.json().catch(() => ({}));
+        if (res.ok && body.token) {
+          appState.pendingTempToken = '';
+          el.totpStep.hidden = true;
+          el.btnLoginBack.hidden = true;
+          el.loginTotpCode.value = '';
+          el.loginPassword.value = '';
+          saveTokens(body.token, body.refreshToken);
+          appState.user = body.user;
+          await loadDashboardData();
+        } else {
+          el.loginError.textContent = body.message || 'Mã xác thực 2FA không đúng.';
+          el.loginError.hidden = false;
+        }
+        return;
+      }
+
       const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1136,10 +1484,14 @@ function setupLoginForm() {
         })
       });
       const body = await res.json().catch(() => ({}));
-      if (res.ok && body.token) {
-        appState.token = body.token;
+      if (res.ok && body.requires2fa && body.tempToken) {
+        appState.pendingTempToken = body.tempToken;
+        el.totpStep.hidden = false;
+        el.btnLoginBack.hidden = false;
+        el.loginTotpCode.focus();
+      } else if (res.ok && body.token) {
+        saveTokens(body.token, body.refreshToken);
         appState.user = body.user;
-        localStorage.setItem(TOKEN_STORAGE_KEY, body.token);
         el.loginPassword.value = '';
         await loadDashboardData();
       } else {
@@ -1151,7 +1503,7 @@ function setupLoginForm() {
       el.loginError.hidden = false;
     } finally {
       el.btnLoginSubmit.disabled = false;
-      el.btnLoginSubmit.textContent = 'Đăng nhập';
+      el.btnLoginSubmit.textContent = appState.pendingTempToken ? 'Xác nhận 2FA' : 'Đăng nhập';
     }
   });
 }

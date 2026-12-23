@@ -1,8 +1,12 @@
 /**
- * Dich vu phan tich lenh giong noi cho Kich ban 4:
- * - Uu tien goi Gemini API (ho tro ca am thanh WAV/WebM va van ban tieng Viet)
- *   khi co GEMINI_API_KEY trong server/.env.
- * - Tu dong du phong bang bo phan tich tu khoa tieng Viet khi chua cau hinh API key.
+ * ============================================================================
+ * Dich vu phan tich lenh giong noi thong minh — Smart Room AIoT (Kich ban 4)
+ * ============================================================================
+ * Ho tro 100% noi bo (khong can API key) va tuy chon Gemini API khi co key:
+ * 1. Cau ghep thiet bi trai nguoc ("Bat den nhung tat quat", "Tat den, mo quat")
+ * 2. Kich ban ngu canh 1 cau ("Di ngu", "Ra khoi phong", "Nong qua", "Toi qua", "Lanh qua")
+ * 3. Hen gio & doi nguong bang 1 cau ("Tat den sau 15 phut", "Bat quat luc 17 gio 30", "Dat nguong 28 do")
+ * 4. Hoi - dap trang thai thuc te tu MongoDB ("Phong dang bat gi?", "Nhiet do bao nhieu?")
  */
 
 const SYSTEM_INSTRUCTION = [
@@ -10,15 +14,12 @@ const SYSTEM_INSTRUCTION = [
   'Từ câu nói hoặc đoạn ghi âm, hãy trích xuất ý định điều khiển và trả về DUY NHẤT một JSON hợp lệ đúng schema:',
   '{',
   '  "transcript": "nội dung người dùng vừa nói",',
+  '  "intent": "CONTROL|SCENE|SCHEDULE_CREATE|SCHEDULE_CLEAR|CONFIG_UPDATE|QUERY|UNKNOWN",',
   '  "actions": { "light": true|false|null, "fan": true|false|null, "mode": "AUTO"|"MANUAL"|null },',
-  '  "reply_code": "FAN_ON|FAN_OFF|LIGHT_ON|LIGHT_OFF|ALL_ON|ALL_OFF|MODE_AUTO|MODE_MANUAL|UNKNOWN",',
+  '  "reply_code": "FAN_ON|FAN_OFF|LIGHT_ON|LIGHT_OFF|ALL_ON|ALL_OFF|COMBO|MODE_AUTO|MODE_MANUAL|SCENE_SLEEP|SCENE_AWAY|QUERY|UNKNOWN",',
   '  "reply_text": "câu phản hồi ngắn gọn bằng tiếng Việt"',
   '}',
-  'Quy tắc:',
-  '- Nếu bật/tắt đèn hoặc quạt cụ thể, đặt actions.mode = "MANUAL" trừ khi người dùng yêu cầu "tự động".',
-  '- Câu kiểu "nóng quá" => bật quạt (fan: true, mode: "MANUAL").',
-  '- Câu kiểu "tối quá" => bật đèn (light: true, mode: "MANUAL").',
-  '- Không trả thêm markdown hay giải thích ngoài JSON.'
+  'Không trả thêm markdown hay giải thích ngoài JSON.'
 ].join('\n');
 
 function stripAccents(str) {
@@ -31,113 +32,403 @@ function stripAccents(str) {
     .trim();
 }
 
-export function parseVietnameseRule(rawText) {
+function normalizeSpokenVietnamese(s) {
+  let out = s
+    .replace(/\bnua tieng\b/g, '30 phut')
+    .replace(/\bnua gio\b/g, '30 phut')
+    .replace(/\b(mot|1)\s*(tieng|gio)\s*ruoi\b/g, '90 phut')
+    .replace(/\b(hai|2)\s*(tieng|gio)\s*ruoi\b/g, '150 phut')
+    .replace(/\b(\d{1,2})\s*(gio|h)\s*ruoi\b/g, '$1:30');
+
+  const wordToNum = [
+    ['sau muoi', '60'],
+    ['bon muoi lam', '45'],
+    ['ba muoi', '30'],
+    ['hai muoi lam', '25'],
+    ['hai muoi', '20'],
+    ['muoi lam', '15'],
+    ['muoi hai', '12'],
+    ['muoi mot', '11'],
+    ['muoi', '10'],
+    ['chin', '9'],
+    ['tam', '8'],
+    ['bay', '7'],
+    ['sau', '6'],
+    ['nam', '5'],
+    ['bon', '4'],
+    ['tu', '4'],
+    ['ba', '3'],
+    ['hai', '2'],
+    ['mot', '1']
+  ];
+
+  // Chi thay so bang chu khi dung ngay truoc don vi thoi gian / nhiet do
+  for (const [word, num] of wordToNum) {
+    const re = new RegExp(`\\b${word}\\s+(?=(phut|tieng|gio|giay|do|lux))`, 'g');
+    out = out.replace(re, `${num} `);
+  }
+  return out;
+}
+
+function detectTarget(s) {
+  const mentionsAll = /\b(tat ca|het|toan bo|ca hai|ca den va quat|ca quat va den|all)\b/.test(s);
+  const mentionsLight = /\b(den|bong|light)\b/.test(s);
+  const mentionsFan = /\b(quat|fan|gio)\b/.test(s);
+  if (mentionsAll || (mentionsLight && mentionsFan)) return 'all';
+  if (mentionsLight) return 'light';
+  if (mentionsFan) return 'fan';
+  return null;
+}
+
+function buildQueryReply(s, context = {}) {
+  const state = context.state || {};
+  const config = context.config || {};
+  const schedules = Array.isArray(context.schedules) ? context.schedules : [];
+  const tele = state.latestTelemetry || null;
+
+  const asksSchedule = /\b(lich|hen gio)\b/.test(s);
+  const asksClimate = /\b(nhiet do|do am|anh sang|may do|nong khong|lanh khong|co nguoi|hien dien)\b/.test(s);
+  const asksDevices = /\b(den|quat|thiet bi|dang bat|dang tat|co gi|trang thai|kiem tra|the nao|ra sao)\b/.test(s);
+
+  const parts = [];
+
+  if (asksSchedule) {
+    if (schedules.length === 0) {
+      parts.push('Hiện chưa có lịch hẹn giờ nào đang hoạt động.');
+    } else {
+      const titles = schedules.slice(0, 3).map((item) => item.title).join('; ');
+      parts.push(`Đang có ${schedules.length} lịch hẹn giờ: ${titles}.`);
+    }
+  }
+
+  if (asksClimate) {
+    if (tele && typeof tele.temp === 'number') {
+      const motionText = Number(tele.motion) === 1 ? 'có người trong phòng' : 'phòng đang trống';
+      parts.push(
+        `Nhiệt độ phòng là ${tele.temp.toFixed(1)} độ C, độ ẩm ${Number(tele.humid ?? 0).toFixed(0)}%, ánh sáng ${Math.round(Number(tele.lux ?? 0))} lux, ${motionText}.`
+      );
+    } else {
+      const thresh = Number(config.tempThreshold ?? 30);
+      parts.push(
+        `Hiện chưa có dữ liệu cảm biến môi trường do chưa gắn cảm biến rời. Ngưỡng tự động bật quạt đang đặt ở ${thresh} độ C.`
+      );
+    }
+  }
+
+  if (asksDevices || parts.length === 0) {
+    const connText = state.online ? 'Mạch ES3C28P đang trực tuyến' : 'Mạch ES3C28P đang ngoại tuyến';
+    const lightText = state.light ? 'đèn phòng đang bật' : 'đèn phòng đang tắt';
+    const fanText = state.fan ? 'quạt làm mát đang bật' : 'quạt làm mát đang tắt';
+    const modeText = state.mode === 'AUTO' ? 'chế độ tự động' : 'chế độ thủ công';
+    parts.push(`${connText}: ${lightText}, ${fanText}, đang ở ${modeText}.`);
+    if (!asksSchedule && schedules.length > 0) {
+      parts.push(`Ngoài ra có ${schedules.length} lịch hẹn giờ đang chờ.`);
+    }
+  }
+
+  return parts.join(' ');
+}
+
+export function parseVietnameseRule(rawText, context = {}) {
   const transcript = String(rawText || '').trim();
-  const s = stripAccents(transcript);
+  const base = stripAccents(transcript);
+  const s = normalizeSpokenVietnamese(base);
 
-  const actions = { light: null, fan: null, mode: null };
-  let replyCode = 'UNKNOWN';
-  const replies = [];
+  const emptyResult = {
+    transcript: transcript || '(trống)',
+    intent: 'UNKNOWN',
+    actions: { light: null, fan: null, mode: null },
+    schedule: null,
+    clearSchedules: false,
+    configPatch: null,
+    reply_code: 'UNKNOWN',
+    reply_text: 'Chưa nhận được nội dung câu lệnh.',
+    provider: 'smart-rule-v2'
+  };
 
-  if (!s) {
+  if (!s) return emptyResult;
+
+  // --------------------------------------------------------------------------
+  // 1. Hủy lịch hẹn giờ ("Hủy tất cả hẹn giờ", "Xóa lịch hẹn")
+  // --------------------------------------------------------------------------
+  if (/\b(huy|xoa|bo|don)\b.*\b(hen gio|lich hen|lich)\b/.test(s)) {
     return {
-      transcript: '(trống)',
-      actions,
-      reply_code: 'UNKNOWN',
-      reply_text: 'Chưa nhận được nội dung câu lệnh.',
-      provider: 'rule-fallback'
+      ...emptyResult,
+      intent: 'SCHEDULE_CLEAR',
+      clearSchedules: true,
+      reply_code: 'SCHEDULE_CLEAR',
+      reply_text: 'Đã hủy toàn bộ lịch hẹn giờ đang hoạt động.'
     };
   }
 
-  const wantsAll = /\b(tat ca|het|toan bo|ca hai|all)\b/.test(s);
-  const wantsOn = /\b(bat|mo|on|len)\b/.test(s);
-  const wantsOff = /\b(tat|ngat|dong|off|xuong)\b/.test(s);
-  const mentionsLight = /\b(den|bong|light)\b/.test(s);
-  const mentionsFan = /\b(quat|fan|gio)\b/.test(s);
+  // --------------------------------------------------------------------------
+  // 2. Tạo lịch hẹn giờ bằng 1 câu ("Tắt đèn sau 15 phút", "Bật quạt lúc 17 giờ 30")
+  // --------------------------------------------------------------------------
+  const countdownMatch = s.match(/\b(?:sau|trong)\s+(\d{1,4})\s*(phut|tieng|gio)\b/);
+  const dailyMatch = s.match(/\b(?:luc|vao luc|vao|lúc)?\s*(\d{1,2})\s*(?::|gio|h)\s*(\d{1,2})?\b/);
+  const hasScheduleCue = Boolean(countdownMatch) || /\b(hen gio|hen|hang ngay|moi ngay|luc|vao luc)\b/.test(s);
 
-  if (/\b(tu dong|auto)\b/.test(s)) {
-    actions.mode = 'AUTO';
-    replyCode = 'MODE_AUTO';
-    replies.push('Đã chuyển phòng sang chế độ tự động');
-  } else if (/\b(thu cong|manual|bang tay)\b/.test(s)) {
-    actions.mode = 'MANUAL';
-    replyCode = 'MODE_MANUAL';
-    replies.push('Đã chuyển sang chế độ điều khiển thủ công');
+  if (hasScheduleCue && (countdownMatch || dailyMatch)) {
+    const schedTarget = detectTarget(s);
+    const wantsOff = /\b(tat|ngat|dong|off)\b/.test(s);
+    const wantsOn = /\b(bat|mo|on)\b/.test(s);
+    const schedAction = wantsOff && !wantsOn ? 'OFF' : wantsOn ? 'ON' : null;
+
+    if (schedTarget && schedAction) {
+      const targetText =
+        schedTarget === 'all' ? 'đèn và quạt' : schedTarget === 'light' ? 'đèn phòng' : 'quạt làm mát';
+      const actionText = schedAction === 'ON' ? 'bật' : 'tắt';
+
+      if (countdownMatch) {
+        const rawNum = Number(countdownMatch[1]);
+        const unit = countdownMatch[2];
+        const minutes = unit === 'phut' ? rawNum : rawNum * 60;
+        if (minutes >= 1 && minutes <= 1440) {
+          return {
+            ...emptyResult,
+            intent: 'SCHEDULE_CREATE',
+            schedule: { kind: 'countdown', target: schedTarget, action: schedAction, minutes },
+            reply_code: 'SCHEDULE_CREATED',
+            reply_text: `Đã hẹn giờ ${actionText} ${targetText} sau ${minutes} phút.`
+          };
+        }
+      } else if (dailyMatch) {
+        let hour = Number(dailyMatch[1]);
+        const minute = dailyMatch[2] ? Number(dailyMatch[2]) : 0;
+        if (/\b(chieu|toi|dem)\b/.test(s) && hour >= 1 && hour < 12) {
+          hour += 12;
+        } else if (/\bsang\b/.test(s) && hour === 12) {
+          hour = 0;
+        }
+        if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+          const timeOfDay = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+          return {
+            ...emptyResult,
+            intent: 'SCHEDULE_CREATE',
+            schedule: { kind: 'daily', target: schedTarget, action: schedAction, timeOfDay },
+            reply_code: 'SCHEDULE_CREATED',
+            reply_text: `Đã đặt lịch hằng ngày ${actionText} ${targetText} lúc ${timeOfDay}.`
+          };
+        }
+      }
+    }
   }
 
-  if (wantsAll && wantsOn && !wantsOff) {
-    actions.light = true;
-    actions.fan = true;
-    actions.mode = actions.mode || 'MANUAL';
-    replyCode = 'ALL_ON';
-    replies.push('Đã bật cả đèn và quạt');
-  } else if (wantsAll && wantsOff) {
-    actions.light = false;
-    actions.fan = false;
-    actions.mode = actions.mode || 'MANUAL';
-    replyCode = 'ALL_OFF';
-    replies.push('Đã tắt cả đèn và quạt');
-  } else {
-    if (mentionsLight) {
-      if (wantsOff && !wantsOn) {
-        actions.light = false;
-        actions.mode = actions.mode || 'MANUAL';
-        replyCode = 'LIGHT_OFF';
-        replies.push('Đã tắt đèn phòng');
-      } else if (wantsOn) {
-        actions.light = true;
-        actions.mode = actions.mode || 'MANUAL';
-        replyCode = 'LIGHT_ON';
-        replies.push('Đã bật đèn phòng');
+  // --------------------------------------------------------------------------
+  // 3. Chỉnh ngưỡng tự động hóa ("Đặt ngưỡng bật quạt 28 độ", "Đổi ngưỡng ánh sáng 150 lux")
+  // --------------------------------------------------------------------------
+  if (/\b(dat|cai|chinh|doi|sua|thiet lap)\b.*\b(nguong|nhiet do|anh sang|thoi gian vang)\b/.test(s)) {
+    const configPatch = {};
+    const cfgNotes = [];
+
+    const tempMatch = s.match(/(\d{2}(?:[.,]\d)?)\s*(?:do|c\b)/);
+    if (tempMatch) {
+      const val = Number(tempMatch[1].replace(',', '.'));
+      if (val >= 15 && val <= 50) {
+        configPatch.tempThreshold = val;
+        cfgNotes.push(`ngưỡng bật quạt ${val} °C`);
       }
-    } else if (/\b(toi qua|khong thay duong)\b/.test(s)) {
-      actions.light = true;
-      actions.mode = actions.mode || 'MANUAL';
-      replyCode = 'LIGHT_ON';
-      replies.push('Đã bật đèn giúp bạn');
     }
 
-    if (mentionsFan) {
-      if (wantsOff && !wantsOn) {
-        actions.fan = false;
-        actions.mode = actions.mode || 'MANUAL';
-        replyCode = mentionsLight ? replyCode : 'FAN_OFF';
-        replies.push('Đã tắt quạt phòng');
-      } else if (wantsOn) {
-        actions.fan = true;
-        actions.mode = actions.mode || 'MANUAL';
-        replyCode = mentionsLight ? replyCode : 'FAN_ON';
-        replies.push('Đã bật quạt phòng');
+    const luxMatch = s.match(/(\d{2,4})\s*(?:lux|lx)\b/);
+    if (luxMatch) {
+      const val = Number(luxMatch[1]);
+      if (val >= 10 && val <= 1000) {
+        configPatch.luxThreshold = val;
+        cfgNotes.push(`ngưỡng ánh sáng ${val} lux`);
       }
-    } else if (/\b(nong qua|oi buc|ngot ngat)\b/.test(s)) {
-      actions.fan = true;
-      actions.mode = actions.mode || 'MANUAL';
-      replyCode = 'FAN_ON';
-      replies.push('Đã bật quạt làm mát phòng');
     }
+
+    const pirMatch = s.match(/(\d{1,3})\s*(?:giay|s\b)/);
+    if (pirMatch) {
+      const val = Number(pirMatch[1]);
+      if (val >= 5 && val <= 600) {
+        configPatch.pirTimeoutSec = val;
+        cfgNotes.push(`tắt đèn khi vắng sau ${val} giây`);
+      }
+    }
+
+    if (cfgNotes.length > 0) {
+      return {
+        ...emptyResult,
+        intent: 'CONFIG_UPDATE',
+        configPatch,
+        reply_code: 'CONFIG_UPDATED',
+        reply_text: `Đã cập nhật ${cfgNotes.join(', ')}.`
+      };
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 4. Kịch bản ngữ cảnh 1 câu ("Đi ngủ", "Ra khỏi phòng", "Về nhà rồi")
+  // --------------------------------------------------------------------------
+  if (/\b(di ngu|ngu thoi|chuc ngu ngon|gio di ngu)\b/.test(s)) {
+    return {
+      ...emptyResult,
+      intent: 'SCENE',
+      actions: { light: false, fan: false, mode: 'MANUAL' },
+      reply_code: 'SCENE_SLEEP',
+      reply_text: 'Chúc bạn ngủ ngon. Đã tắt đèn và quạt làm mát.'
+    };
+  }
+
+  if (/\b(ra khoi phong|ra ngoai|di ra ngoai|roi phong)\b/.test(s)) {
+    return {
+      ...emptyResult,
+      intent: 'SCENE',
+      actions: { light: false, fan: false, mode: 'MANUAL' },
+      reply_code: 'SCENE_AWAY',
+      reply_text: 'Đã kích hoạt chế độ ra ngoài: tắt toàn bộ đèn và quạt.'
+    };
+  }
+
+  if (/\b(ve nha roi|toi ve roi|ve phong roi|mo phong)\b/.test(s)) {
+    return {
+      ...emptyResult,
+      intent: 'SCENE',
+      actions: { light: true, fan: true, mode: 'MANUAL' },
+      reply_code: 'SCENE_HOME',
+      reply_text: 'Chào mừng bạn về phòng. Đã bật đèn và quạt làm mát.'
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // 5. Hỏi - Đáp trạng thái phòng ("Phòng đang bật gì?", "Nhiệt độ bao nhiêu?")
+  // --------------------------------------------------------------------------
+  const looksLikeQuestion =
+    /\b(bao nhieu|may do|the nao|ra sao|co dang|dang bat|dang tat|co gi|kiem tra|trang thai|xem lich|co lich|nhiet do|do am|anh sang|co nguoi khong)\b/.test(
+      s
+    ) && !/\b(bat den|tat den|bat quat|tat quat|mo den|mo quat|tat het|bat tat ca|tat ca)\b/.test(s);
+
+  if (looksLikeQuestion) {
+    return {
+      ...emptyResult,
+      intent: 'QUERY',
+      reply_code: 'QUERY_STATUS',
+      reply_text: buildQueryReply(s, context)
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // 6. Tách mệnh đề độc lập cho câu ghép thiết bị trái ngược
+  //    Ví dụ: "Bật đèn nhưng tắt quạt", "Tắt đèn, mở quạt", "Bật quạt giữ đèn tắt"
+  // --------------------------------------------------------------------------
+  const actions = { light: null, fan: null, mode: null };
+
+  // Chuyển chế độ AUTO / MANUAL
+  if (/\b(tu dong|auto)\b/.test(s)) {
+    actions.mode = 'AUTO';
+  } else if (/\b(thu cong|manual|bang tay)\b/.test(s)) {
+    actions.mode = 'MANUAL';
+  }
+
+  // Tách mệnh đề theo dấu câu hoặc từ nối đối lập/liệt kê
+  const clauses = s
+    .split(/(?:[,;.]|\b(?:nhung|con|ma|roi|va)\b)/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  let lastPolarity = null; // true = ON, false = OFF (cho trường hợp "bật đèn và quạt")
+
+  for (const clause of clauses) {
+    const negatedOn = /\b(khong|dung|khoi|giu)\b.*\b(bat|mo|on)\b/.test(clause) || /\bgiu\b.*\btat\b/.test(clause);
+    const hasOff = negatedOn || /\b(tat|ngat|dong|off|xuong)\b/.test(clause);
+    const hasOn = !negatedOn && /\b(bat|mo|on|len)\b/.test(clause);
+
+    const polarity = hasOff && !hasOn ? false : hasOn && !hasOff ? true : lastPolarity;
+    if (hasOff && !hasOn) lastPolarity = false;
+    else if (hasOn && !hasOff) lastPolarity = true;
+
+    const cAll = /\b(tat ca|het|toan bo|ca hai|all)\b/.test(clause);
+    const cLight = /\b(den|bong|light)\b/.test(clause);
+    const cFan = /\b(quat|fan|gio)\b/.test(clause);
+
+    if (cAll && polarity !== null) {
+      actions.light = polarity;
+      actions.fan = polarity;
+    } else {
+      if (cLight && polarity !== null) actions.light = polarity;
+      if (cFan && polarity !== null) actions.fan = polarity;
+    }
+
+    // Ngữ cảnh tự nhiên trong mệnh đề
+    if (!cLight && /\b(toi qua|khong thay duong|thieu sang)\b/.test(clause)) {
+      actions.light = true;
+    }
+    if (!cFan && /\b(nong qua|oi buc|ngot ngat)\b/.test(clause)) {
+      actions.fan = true;
+    }
+    if (!cFan && /\b(lanh qua|ret qua|mat roi)\b/.test(clause)) {
+      actions.fan = false;
+    }
+  }
+
+  // Nếu có điều khiển đèn/quạt cụ thể mà chưa nêu chế độ -> tự chuyển MANUAL
+  if ((actions.light !== null || actions.fan !== null) && actions.mode === null) {
+    actions.mode = 'MANUAL';
+  }
+
+  const replies = [];
+  if (actions.light === true && actions.fan === true) {
+    replies.push('Đã bật cả đèn phòng và quạt làm mát');
+  } else if (actions.light === false && actions.fan === false) {
+    replies.push('Đã tắt cả đèn phòng và quạt làm mát');
+  } else {
+    if (actions.light === true) replies.push('đã bật đèn phòng');
+    if (actions.light === false) replies.push('đã tắt đèn phòng');
+    if (actions.fan === true) replies.push('đã bật quạt làm mát');
+    if (actions.fan === false) replies.push('đã tắt quạt làm mát');
+  }
+
+  if (actions.mode === 'AUTO') {
+    replies.push('chuyển sang chế độ tự động');
+  } else if (actions.mode === 'MANUAL' && actions.light === null && actions.fan === null) {
+    replies.push('chuyển sang chế độ thủ công');
   }
 
   if (replies.length === 0) {
     return {
-      transcript,
-      actions,
+      ...emptyResult,
+      intent: 'UNKNOWN',
       reply_code: 'UNKNOWN',
-      reply_text: 'Chưa nhận diện được thiết bị. Hãy thử: "Bật đèn", "Tắt quạt", hoặc "Chế độ tự động".',
-      provider: 'rule-fallback'
+      reply_text:
+        'Chưa hiểu câu lệnh. Hãy thử: "Bật đèn nhưng tắt quạt", "Tắt đèn sau 15 phút", "Đi ngủ", hoặc "Phòng đang bật gì?".'
     };
   }
 
+  let replyCode = 'COMBO';
+  if (actions.light !== null && actions.fan !== null) {
+    replyCode = actions.light && actions.fan ? 'ALL_ON' : !actions.light && !actions.fan ? 'ALL_OFF' : 'COMBO';
+  } else if (actions.light !== null) {
+    replyCode = actions.light ? 'LIGHT_ON' : 'LIGHT_OFF';
+  } else if (actions.fan !== null) {
+    replyCode = actions.fan ? 'FAN_ON' : 'FAN_OFF';
+  } else if (actions.mode) {
+    replyCode = actions.mode === 'AUTO' ? 'MODE_AUTO' : 'MODE_MANUAL';
+  }
+
+  const joined = replies.join(' và ');
+  const capitalized = joined.charAt(0).toUpperCase() + joined.slice(1) + '.';
+
   return {
-    transcript,
+    ...emptyResult,
+    intent: 'CONTROL',
     actions,
     reply_code: replyCode,
-    reply_text: replies.join(' và ') + '.',
-    provider: 'rule-fallback'
+    reply_text: capitalized
   };
 }
 
-export async function parseVoiceCommand({ text, audioBase64, mimeType }) {
+export async function parseVoiceCommand({ text, audioBase64, mimeType, context = {} }) {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+
+  // Nếu có text từ trình duyệt / STT cục bộ -> xử lý nhanh nội bộ (0 ms, 100% riêng tư)
+  if (text && !audioBase64) {
+    const localResult = parseVietnameseRule(text, context);
+    if (localResult.intent !== 'UNKNOWN' || !apiKey) {
+      return localResult;
+    }
+  }
 
   if (apiKey && (audioBase64 || text)) {
     try {
@@ -171,13 +462,23 @@ export async function parseVoiceCommand({ text, audioBase64, mimeType }) {
         const rawJson = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (rawJson) {
           const parsed = JSON.parse(rawJson);
+          if (parsed.transcript) {
+            const ruleFromTranscript = parseVietnameseRule(parsed.transcript, context);
+            if (ruleFromTranscript.intent !== 'UNKNOWN') {
+              return { ...ruleFromTranscript, provider: 'gemini+smart-rule' };
+            }
+          }
           return {
             transcript: parsed.transcript || text || '(audio)',
+            intent: parsed.intent || 'CONTROL',
             actions: {
               light: typeof parsed.actions?.light === 'boolean' ? parsed.actions.light : null,
               fan: typeof parsed.actions?.fan === 'boolean' ? parsed.actions.fan : null,
               mode: parsed.actions?.mode === 'AUTO' || parsed.actions?.mode === 'MANUAL' ? parsed.actions.mode : null
             },
+            schedule: null,
+            clearSchedules: false,
+            configPatch: null,
             reply_code: parsed.reply_code || 'UNKNOWN',
             reply_text: parsed.reply_text || 'Đã xử lý câu lệnh.',
             provider: 'gemini-2.5-flash'
@@ -185,19 +486,24 @@ export async function parseVoiceCommand({ text, audioBase64, mimeType }) {
         }
       }
     } catch (err) {
-      console.warn('[VoiceAI] Gemini fallback to rule parser:', err.message);
+      console.warn('[VoiceAI] Gemini fallback to smart-rule-v2:', err.message);
     }
   }
 
   if (text) {
-    return parseVietnameseRule(text);
+    return parseVietnameseRule(text, context);
   }
 
   return {
-    transcript: '(audio chưa có GEMINI_API_KEY)',
+    transcript: '(chưa có bộ STT cục bộ cho tệp ghi âm)',
+    intent: 'UNKNOWN',
     actions: { light: null, fan: null, mode: null },
+    schedule: null,
+    clearSchedules: false,
+    configPatch: null,
     reply_code: 'UNKNOWN',
-    reply_text: 'Để phân tích trực tiếp tệp âm thanh, hãy cấu hình GEMINI_API_KEY trong server/.env hoặc nhập lệnh văn bản.',
-    provider: 'rule-fallback'
+    reply_text:
+      'Trình duyệt này gửi đoạn ghi âm thô; hãy mở bằng Safari/Chrome (HTTPS) hoặc cài thêm Local STT Whisper trên máy chủ.',
+    provider: 'smart-rule-v2'
   };
 }
