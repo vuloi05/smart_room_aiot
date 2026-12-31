@@ -1,3 +1,5 @@
+name: smart_room_aiot
+
 services:
   mosquitto:
     image: eclipse-mosquitto:2

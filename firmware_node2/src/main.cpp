@@ -15,8 +15,8 @@
 #include <Wire.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <ESPmDNS.h>
 #include <time.h>
-#include <HTTPClient.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 
@@ -30,12 +30,48 @@
 #define TOPIC_CMD       "smartroom/" DEVICE_ID "/cmd"
 #define TOPIC_ALERT     "smartroom/" DEVICE_ID "/alert"
 #define TOPIC_META      "smartroom/" DEVICE_ID "/meta"
+#define TOPIC_CONFIG    "smartroom/config"
+
+class MdnsTlsClient : public WiFiClientSecure {
+ public:
+  using WiFiClientSecure::connect;
+  const char* tlsHostname = MQTT_TLS_HOSTNAME;
+  const char* caCertPtr = nullptr;
+  const char* clientCertPtr = nullptr;
+  const char* clientKeyPtr = nullptr;
+
+  void configureMtls(const char* sniHost, const char* ca, const char* cert, const char* key) {
+    tlsHostname = sniHost;
+    caCertPtr = ca;
+    clientCertPtr = cert;
+    clientKeyPtr = key;
+    setCACert(ca);
+    setCertificate(cert);
+    setPrivateKey(key);
+  }
+
+  int connect(IPAddress ip, uint16_t port) override {
+    return WiFiClientSecure::connect(ip, port, tlsHostname, caCertPtr, clientCertPtr, clientKeyPtr);
+  }
+
+  int connect(const char* host, uint16_t port) override {
+    IPAddress ip;
+    if (ip.fromString(host)) {
+      return WiFiClientSecure::connect(ip, port, tlsHostname, caCertPtr, clientCertPtr, clientKeyPtr);
+    }
+    return WiFiClientSecure::connect(host, port, caCertPtr, clientCertPtr, clientKeyPtr);
+  }
+};
 
 // ============================================================================
 // 1. DOI TUONG & TRANG THAI HE THONG
 // ============================================================================
-WiFiClientSecure wifiClient;
+MdnsTlsClient wifiClient;
 PubSubClient mqttClient(wifiClient);
+int g_activeProfileIdx = -1;
+IPAddress g_brokerIp(0, 0, 0, 0);
+bool g_mdnsStarted = false;
+int g_mqttFailCount = 0;
 
 uint8_t g_sht30Addr = 0;
 uint8_t g_bh1750Addr = 0;
@@ -226,6 +262,7 @@ void publishMeta() {
   doc["chip"] = ESP.getChipModel();
   doc["mac"] = WiFi.macAddress();
   doc["ip"] = WiFi.localIP().toString();
+  doc["ssid"] = WiFi.SSID();
   doc["tls"] = "mTLS-8883";
   doc["hasSht30"] = g_hasSht30;
   doc["hasBh1750"] = g_hasBh1750;
@@ -320,6 +357,22 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   JsonDocument doc;
   if (deserializeJson(doc, msg) != DeserializationError::Ok) return;
 
+  // Nhan cau hinh nguong chung tu MQTTS retained topic smartroom/config (khong can HTTP)
+  if (strcmp(topic, TOPIC_CONFIG) == 0) {
+    if (doc["tempThreshold"].is<float>() || doc["tempThreshold"].is<int>()) {
+      g_tempThreshold = doc["tempThreshold"].as<float>();
+    }
+    if (doc["luxThreshold"].is<int>()) g_luxThreshold = doc["luxThreshold"].as<int>();
+    if (doc["pirTimeoutSec"].is<int>()) g_pirTimeoutSec = doc["pirTimeoutSec"].as<int>();
+    if (doc["mode"].is<const char*>()) {
+      String m = doc["mode"].as<const char*>();
+      if (m == "AUTO" || m == "MANUAL") g_mode = m;
+    }
+    Serial.printf("[MQTTS CONFIG] T>=%.1fC, Lux<%d, PIR=%ds, Mode=%s\n",
+                  g_tempThreshold, g_luxThreshold, g_pirTimeoutSec, g_mode.c_str());
+    return;
+  }
+
   // Khu trung lap lenh QoS 1 bang cmdId (Ch2 tr. 58)
   if (doc["cmdId"].is<const char*>()) {
     String cmdId = doc["cmdId"].as<const char*>();
@@ -350,73 +403,148 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   publishState(doc["source"] | "web");
 }
 
-void fetchInitialConfig() {
+bool hasAnyWifiProfile() {
+  for (int i = 0; i < WIFI_PROFILE_COUNT; i++) {
+    if (WIFI_PROFILES[i].ssid && strlen(WIFI_PROFILES[i].ssid) > 0) return true;
+  }
+  return false;
+}
+
+void resolveBrokerIp() {
   if (WiFi.status() != WL_CONNECTED) return;
-  HTTPClient http;
-  String url = String(API_BASE_URL) + "/api/config";
-  http.setTimeout(3000);
-  if (http.begin(url)) {
-    if (http.GET() == 200) {
-      JsonDocument doc;
-      if (deserializeJson(doc, http.getString()) == DeserializationError::Ok) {
-        if (doc["tempThreshold"].is<float>() || doc["tempThreshold"].is<int>()) {
-          g_tempThreshold = doc["tempThreshold"].as<float>();
-        }
-        if (doc["luxThreshold"].is<int>()) g_luxThreshold = doc["luxThreshold"].as<int>();
-        if (doc["pirTimeoutSec"].is<int>()) g_pirTimeoutSec = doc["pirTimeoutSec"].as<int>();
-        if (doc["mode"].is<const char*>()) g_mode = doc["mode"].as<const char*>();
-        Serial.printf("[REST] Config: T>=%.1fC, Lux<%d, PIR=%ds, Mode=%s\n",
-                      g_tempThreshold, g_luxThreshold, g_pirTimeoutSec, g_mode.c_str());
-      }
+  if (!g_mdnsStarted) {
+    if (MDNS.begin(DEVICE_ID)) {
+      g_mdnsStarted = true;
+      Serial.printf("[mDNS] Started responder as %s.local\n", DEVICE_ID);
+    } else {
+      Serial.println("[mDNS] Failed to start responder");
     }
-    http.end();
+  }
+
+  IPAddress resolved(0, 0, 0, 0);
+  if (g_mdnsStarted) {
+    Serial.printf("[mDNS] Querying %s.local...\n", MQTT_MDNS_HOST);
+    resolved = MDNS.queryHost(MQTT_MDNS_HOST, 1500);
+  }
+
+  if (resolved != IPAddress(0, 0, 0, 0)) {
+    g_brokerIp = resolved;
+    Serial.printf("[mDNS] Resolved %s.local -> %s\n", MQTT_MDNS_HOST, g_brokerIp.toString().c_str());
+  } else if (g_activeProfileIdx >= 0 && g_activeProfileIdx < WIFI_PROFILE_COUNT &&
+             WIFI_PROFILES[g_activeProfileIdx].fallbackBrokerIp &&
+             g_brokerIp.fromString(WIFI_PROFILES[g_activeProfileIdx].fallbackBrokerIp)) {
+    Serial.printf("[mDNS] Khong tim thay, dung fallbackBrokerIp: %s\n", g_brokerIp.toString().c_str());
+  } else {
+    g_brokerIp = IPAddress(0, 0, 0, 0);
+    Serial.println("[mDNS] Chua xac dinh duoc IP Broker.");
+  }
+
+  if (g_brokerIp != IPAddress(0, 0, 0, 0)) {
+    mqttClient.setServer(g_brokerIp, MQTT_PORT);
   }
 }
 
-void setupNetwork() {
-  if (strlen(WIFI_SSID) == 0) {
-    Serial.println("[WiFi] WIFI_SSID dang trong -> Chi doc Serial cuc bo.");
-    return;
+bool tryConnectProfile(int idx, unsigned long timeoutMs) {
+  const WifiNetProfile& p = WIFI_PROFILES[idx];
+  if (!p.ssid || strlen(p.ssid) == 0) return false;
+  WiFi.disconnect(false, false);
+  delay(80);
+  if (p.pass && strlen(p.pass) > 0) {
+    WiFi.begin(p.ssid, p.pass);
+  } else {
+    WiFi.begin(p.ssid);
   }
-
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  Serial.printf("[WiFi] Connecting to %s", WIFI_SSID);
+  Serial.printf("[WiFi] Connecting to %s", p.ssid);
   unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 10000UL) {
+  while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) {
     delay(250);
     Serial.print(".");
   }
   Serial.println();
-
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[WiFi] Connected, IP: %s\n", WiFi.localIP().toString().c_str());
-    syncNtpTime();
-    fetchInitialConfig();
-  } else {
-    Serial.println("[WiFi] Chua ket noi duoc, se thu lai trong nen.");
+    g_activeProfileIdx = idx;
+    g_ntpSynced = false;
+    g_mqttFailCount = 0;
+    Serial.printf("[WiFi] Connected to %s, IP: %s\n",
+                  WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+    return true;
+  }
+  return false;
+}
+
+bool connectBestWifi() {
+  if (!hasAnyWifiProfile()) return false;
+  Serial.println("[WiFi] Scanning for known networks...");
+  int n = WiFi.scanNetworks(false, false);
+  int bestIdx = -1;
+  int bestRssi = -999;
+
+  for (int i = 0; i < n; i++) {
+    String foundSsid = WiFi.SSID(i);
+    int rssi = WiFi.RSSI(i);
+    for (int j = 0; j < WIFI_PROFILE_COUNT; j++) {
+      if (WIFI_PROFILES[j].ssid && strlen(WIFI_PROFILES[j].ssid) > 0 &&
+          foundSsid == WIFI_PROFILES[j].ssid && rssi > bestRssi) {
+        bestRssi = rssi;
+        bestIdx = j;
+      }
+    }
+  }
+  WiFi.scanDelete();
+
+  if (bestIdx >= 0) {
+    Serial.printf("[WiFi] Strongest known: %s (%d dBm)\n", WIFI_PROFILES[bestIdx].ssid, bestRssi);
+    if (tryConnectProfile(bestIdx, 9000UL)) {
+      resolveBrokerIp();
+      syncNtpTime();
+      return true;
+    }
   }
 
-  // Bat buoc xac thuc X.509 & mTLS (TUYET DOI KHONG dung setInsecure() — Ch4 tr. 53)
-  wifiClient.setCACert(MQTT_CA_CERT);
-  wifiClient.setCertificate(MQTT_CLIENT_CERT);
-  wifiClient.setPrivateKey(MQTT_CLIENT_KEY);
+  for (int j = 0; j < WIFI_PROFILE_COUNT; j++) {
+    if (j == bestIdx) continue;
+    if (tryConnectProfile(j, 7000UL)) {
+      resolveBrokerIp();
+      syncNtpTime();
+      return true;
+    }
+  }
 
-  mqttClient.setServer(MQTT_HOST, MQTT_PORT);
+  Serial.println("[WiFi] Chua ket noi duoc mang nao trong WIFI_PROFILES[], se thu lai sau.");
+  return false;
+}
+
+void setupNetwork() {
+  if (!hasAnyWifiProfile()) {
+    Serial.println("[WiFi] WIFI_PROFILES dang trong -> Chi doc Serial cuc bo.");
+    return;
+  }
+
+  // Bat buoc xac thuc X.509 & mTLS doi chieu SAN DNS:tuf15.local (TUYET DOI KHONG dung setInsecure() — Ch4 tr. 53)
+  wifiClient.configureMtls(MQTT_TLS_HOSTNAME, MQTT_CA_CERT, MQTT_CLIENT_CERT, MQTT_CLIENT_KEY);
   mqttClient.setCallback(mqttCallback);
   mqttClient.setBufferSize(1024);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(false);
+  connectBestWifi();
 }
 
 void maintainMqtt() {
-  if (strlen(WIFI_SSID) == 0) return;
+  if (!hasAnyWifiProfile()) return;
 
   if (WiFi.status() != WL_CONNECTED) {
-    if (millis() - g_lastWifiRetryMs >= 10000UL) {
+    if (millis() - g_lastWifiRetryMs >= 15000UL) {
       g_lastWifiRetryMs = millis();
-      Serial.println("[WiFi] Reconnecting...");
-      WiFi.reconnect();
+      Serial.println("[WiFi] Mat ket noi, dang quet lai WIFI_PROFILES[]...");
+      connectBestWifi();
     }
     return;
+  }
+
+  if (g_brokerIp == IPAddress(0, 0, 0, 0)) {
+    resolveBrokerIp();
+    if (g_brokerIp == IPAddress(0, 0, 0, 0)) return;
   }
 
   if (!g_ntpSynced) syncNtpTime();
@@ -428,13 +556,22 @@ void maintainMqtt() {
       const char* lwtPayload =
           "{\"schemaVersion\":1,\"deviceId\":\"" DEVICE_ID "\",\"online\":false,\"source\":\"lwt\"}";
       if (mqttClient.connect(cid.c_str(), nullptr, nullptr, TOPIC_STATE, 1, false, lwtPayload)) {
-        Serial.println("[MQTTS] Connected securely to Broker (mTLS 8883)!");
+        g_mqttFailCount = 0;
+        Serial.printf("[MQTTS] Connected securely to %s:%d (mTLS, SNI=%s)!\n",
+                      g_brokerIp.toString().c_str(), MQTT_PORT, MQTT_TLS_HOSTNAME);
         mqttClient.subscribe(TOPIC_CMD, 1);
+        mqttClient.subscribe(TOPIC_CONFIG, 1);
         publishMeta();
         publishState("boot");
         g_lastHeartbeatMs = millis();
       } else {
-        Serial.printf("[MQTTS] Connect failed, rc=%d\n", mqttClient.state());
+        g_mqttFailCount++;
+        Serial.printf("[MQTTS] Connect failed (%s:%d), rc=%d (fail=%d)\n",
+                      g_brokerIp.toString().c_str(), MQTT_PORT, mqttClient.state(), g_mqttFailCount);
+        if (g_mqttFailCount >= 3) {
+          g_mqttFailCount = 0;
+          resolveBrokerIp();
+        }
       }
     }
   } else {

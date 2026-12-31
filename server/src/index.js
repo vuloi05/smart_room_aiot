@@ -55,6 +55,8 @@ const SENSOR_DEVICE_ID = 'esp32-sensor-01';
 const ROOM_NODES = [HMI_DEVICE_ID, SENSOR_DEVICE_ID];
 const DEFAULT_DEVICE_ID = HMI_DEVICE_ID;
 const SCHEMA_VERSION = 1;
+const CONFIG_TOPIC = 'smartroom/config';
+let dbReady = false;
 
 const app = express();
 app.use(cors());
@@ -305,12 +307,33 @@ function parseMqttTopic(topic) {
   return { topicDeviceId: null, channel: null };
 }
 
+function publishRetainedConfig(config) {
+  if (!mqttConnected || !config) return false;
+  const payload = {
+    schemaVersion: SCHEMA_VERSION,
+    tempThreshold: Number(config.tempThreshold),
+    luxThreshold: Number(config.luxThreshold),
+    pirTimeoutSec: Number(config.pirTimeoutSec),
+    mode: config.mode === 'MANUAL' ? 'MANUAL' : 'AUTO',
+    ts: Math.floor(Date.now() / 1000)
+  };
+  mqttClient.publish(CONFIG_TOPIC, JSON.stringify(payload), { qos: 1, retain: true });
+  return true;
+}
+
 mqttClient.on('connect', () => {
   mqttConnected = true;
   console.log(`[MQTT] Connected securely to ${MQTT_URL}`);
   mqttClient.subscribe(MQTT_SUB_TOPICS, { qos: 1 }, (err) => {
     if (err) console.error('[MQTT] Subscribe error:', err.message);
   });
+  if (dbReady) {
+    RoomConfig.findOne({ key: 'default' })
+      .then((cfg) => {
+        if (cfg) publishRetainedConfig(cfg);
+      })
+      .catch(() => {});
+  }
 });
 
 mqttClient.on('close', () => {
@@ -700,8 +723,8 @@ app.get('/api/state', requireAuth, async (req, res) => {
   });
 });
 
-// De mo cho ESP32 lay cau hinh nguong luc khoi dong (chi doc nguong)
-app.get('/api/config', async (req, res) => {
+// Da chuyen dong bo cau hinh ESP32 sang MQTTS retained topic smartroom/config -> khoa xac thuc HTTP
+app.get('/api/config', requireAuth, async (req, res) => {
   const { config } = await ensureDefaults();
   res.json(config);
 });
@@ -719,6 +742,9 @@ app.put('/api/config', requireAuth, requireRole('admin'), async (req, res) => {
     { $set: patch },
     { upsert: true, new: true }
   );
+
+  // Luon cap nhat ban tin retained tren MQTTS 8883 (ke ca khi mach tam offline)
+  publishRetainedConfig(config);
 
   const { state: currentState } = await ensureDefaults();
   const isOnline = Boolean(serializeState(currentState)?.online);
@@ -1249,7 +1275,9 @@ async function start() {
     await mongoose.connect(MONGO_URI);
     console.log(`[MongoDB] Connected to ${MONGO_URI}`);
     await initAuthSystem();
-    const { state: initialState } = await ensureDefaults();
+    const { config, state: initialState } = await ensureDefaults();
+    dbReady = true;
+    publishRetainedConfig(config);
     lastBroadcastOnline = Boolean(serializeState(initialState)?.online);
 
     setInterval(async () => {
@@ -1284,8 +1312,9 @@ async function start() {
       }
     }, 10000);
 
-    server.listen(PORT, '0.0.0.0', () => {
-      console.log(`[HTTP/WS] Smart Room Server running at http://localhost:${PORT}`);
+    const LISTEN_HOST = process.env.HOST || '127.0.0.1';
+    server.listen(PORT, LISTEN_HOST, () => {
+      console.log(`[HTTP/WS] Smart Room Server running at http://${LISTEN_HOST}:${PORT}`);
     });
   } catch (err) {
     console.error('[Startup Error]', err.message);
