@@ -101,9 +101,8 @@ struct TouchRect {
 // Vung toa do 4 nut bam tren man hinh doc 240x320
 const TouchRect BTN_LIGHT = {10, 174, 106, 56};
 const TouchRect BTN_FAN   = {124, 174, 106, 56};
-const TouchRect BTN_MODE  = {10, 240, 142, 46};
-const TouchRect BTN_TEST  = {160, 240, 70, 46};
-const TouchRect BTN_WAKE  = {104, 4, 62, 30};
+const TouchRect BTN_MODE  = {10, 240, 220, 46};
+const TouchRect BTN_WAKE  = {10, 5, 86, 28};
 
 bool g_lightOn = false;
 bool g_fanOn = false;
@@ -131,6 +130,7 @@ VoiceUiState g_voiceState = VOICE_IDLE;
 unsigned long g_voiceProcessingStartMs = 0;
 String g_voiceBannerText = "";
 unsigned long g_voiceBannerUntilMs = 0;
+String g_lastSpokenText = "";
 int g_pendingVoiceChime = 0; // 0 = none, 1 = ok, 2 = error
 
 // Chuyen tieng Viet UTF-8 sang ASCII khong dau de hien dep tren font LCD mac dinh
@@ -365,10 +365,11 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     String transcript = doc["transcript"] | "";
     String replyCode = doc["reply_code"] | "UNKNOWN";
     g_voiceState = VOICE_IDLE;
-    g_voiceBannerText = transcript.length() > 0 ? toLcdAscii(transcript) : String("Khong nghe ro");
-    g_voiceBannerUntilMs = millis() + 7000UL;
+    g_lastSpokenText = transcript.length() > 0 ? toLcdAscii(transcript) : String("Khong nghe ro");
+    g_voiceBannerText = "";
+    g_voiceBannerUntilMs = 0;
     g_needsRedraw = true;
-    Serial.printf("[VOICE REPLY] code=%s | text=%s\n", replyCode.c_str(), g_voiceBannerText.c_str());
+    Serial.printf("[VOICE REPLY] code=%s | text=%s\n", replyCode.c_str(), g_lastSpokenText.c_str());
 
     if (replyCode == "UNKNOWN" || replyCode == "NO_SPEECH" ||
         replyCode == "STT_UNAVAILABLE" || replyCode == "DEVICE_OFFLINE") {
@@ -702,29 +703,43 @@ void drawDashboard() {
   // Thanh trang thai tren cung
   lcd.fillRect(0, 0, 240, 38, cCard());
   lcd.drawFastHLine(0, 38, 240, cBorder());
-  lcd.setTextDatum(ML_DATUM);
-  lcd.setTextSize(1.3);
-  lcd.setTextColor(cText(), cCard());
-  lcd.drawString("SMART ROOM", 8, 19);
 
-  // Nut bat/tat Edge AI Wake-Word "Alexa" tren thanh tieu de
+  // Nut bat/tat Edge AI Wake-Word "Alexa" ben trai thanh tieu de
   bool wakeActive = g_wakeReady && g_wakeEnabled;
-  uint16_t wkFill = wakeActive ? cTeal() : cBg();
-  uint16_t wkBorder = wakeActive ? cTealHi() : cBorder();
+  uint16_t wkFill = cBg();
+  uint16_t wkBorder = cBorder();
+  uint16_t wkTextColor = cMuted();
+  const char* wkLabel = g_wakeReady ? "ALEXA" : "NO AI";
+  if (g_voiceState == VOICE_RECORDING) {
+    wkFill = cWarn();
+    wkBorder = lcd.color565(253, 186, 116);
+    wkTextColor = cText();
+    wkLabel = "NGHE...";
+  } else if (g_voiceState == VOICE_PROCESSING) {
+    wkFill = lcd.color565(20, 74, 82);
+    wkBorder = cTealHi();
+    wkTextColor = cText();
+    wkLabel = "XU LY...";
+  } else if (wakeActive) {
+    wkFill = cTeal();
+    wkBorder = cTealHi();
+    wkTextColor = cText();
+  }
   lcd.fillRoundRect(BTN_WAKE.x, BTN_WAKE.y, BTN_WAKE.w, BTN_WAKE.h, 6, wkFill);
   lcd.drawRoundRect(BTN_WAKE.x, BTN_WAKE.y, BTN_WAKE.w, BTN_WAKE.h, 6, wkBorder);
   lcd.setTextDatum(MC_DATUM);
-  lcd.setTextSize(1.0);
-  lcd.setTextColor(wakeActive ? cText() : cMuted(), wkFill);
-  lcd.drawString(g_wakeReady ? "ALEXA" : "NO AI", BTN_WAKE.x + BTN_WAKE.w / 2, BTN_WAKE.y + BTN_WAKE.h / 2);
-
-  // Trang thai ket noi mang ben phai thanh tieu de
-  const char* netLabel = !g_wifiConfigured ? "LOCAL" : (mqttClient.connected() ? "MQTT OK" : "OFFLINE");
-  uint16_t netColor = !g_wifiConfigured ? cMuted() : (mqttClient.connected() ? cTealHi() : cWarn());
-  lcd.setTextDatum(MR_DATUM);
   lcd.setTextSize(1.1);
+  lcd.setTextColor(wkTextColor, wkFill);
+  lcd.drawString(wkLabel, BTN_WAKE.x + BTN_WAKE.w / 2, BTN_WAKE.y + BTN_WAKE.h / 2);
+
+  // Trang thai ket noi mang ben phai thanh tieu de: ● ON / ● OFF
+  bool isOnline = mqttClient.connected();
+  uint16_t netColor = isOnline ? cTealHi() : cWarn();
+  lcd.fillCircle(isOnline ? 200 : 192, 19, 4, netColor);
+  lcd.setTextDatum(MR_DATUM);
+  lcd.setTextSize(1.2);
   lcd.setTextColor(netColor, cCard());
-  lcd.drawString(netLabel, 232, 19);
+  lcd.drawString(isOnline ? "ON" : "OFF", 230, 19);
 
   // 4 o thong so cam bien (hang 1 & hang 2)
   bool overTemp = g_lastReading.hasTempHumid && (g_lastReading.temp >= g_tempThreshold);
@@ -738,58 +753,44 @@ void drawDashboard() {
   drawSensorCard(10, 110, 106, 54, "Anh sang", luxText, false);
   drawSensorCard(124, 110, 106, 54, "Chuyen dong", pirText, false);
 
-  // 2 nut dieu khien DEN & QUAT
+  // 2 nut dieu khien DEN & QUAT (gon gang, khong hien ten chan GPIO)
   drawButton(BTN_LIGHT,
              g_lightOn ? "DEN: ON" : "DEN: OFF",
-             "IO3",
+             "",
              g_lightOn ? cTeal() : cCard(),
              g_lightOn ? cTealHi() : cBorder());
 
   drawButton(BTN_FAN,
              g_fanOn ? "QUAT: ON" : "QUAT: OFF",
-             "IO14",
+             "",
              g_fanOn ? cTeal() : cCard(),
              g_fanOn ? cTealHi() : cBorder());
 
-  // Hang nut duoi: MODE + TEST +5C
+  // Hang nut duoi: nut CHE DO rong toan man hinh
   bool isAuto = (g_mode == "AUTO");
   drawButton(BTN_MODE,
-             isAuto ? "MODE: AUTO" : "MODE: MAN",
+             isAuto ? "CHE DO: TU DONG" : "CHE DO: THU CONG",
              "",
              isAuto ? lcd.color565(20, 74, 82) : lcd.color565(82, 46, 20),
              isAuto ? cTealHi() : cWarn());
 
-  const char* rightBtnLabel = USE_MOCK_SENSORS
-                                ? "+5C"
-                                : (g_voiceState == VOICE_RECORDING
-                                     ? "STOP"
-                                     : (g_voiceState == VOICE_PROCESSING ? "..." : "MIC"));
-  uint16_t rightBtnFill = (g_voiceState == VOICE_RECORDING) ? cWarn() : cCard();
-  uint16_t rightBtnBorder = (g_voiceState == VOICE_RECORDING) ? lcd.color565(253, 186, 116) : cBorder();
-  drawButton(BTN_TEST, rightBtnLabel, "", rightBtnFill, rightBtnBorder);
-
-  // Thanh chan trang
+  // Thanh chan trang: chi hien trang thai nghe/xu ly hoac cau noi gan nhat cua nguoi dung
   lcd.setTextDatum(MC_DATUM);
   lcd.setTextSize(1.0);
   lcd.setTextColor((g_voiceState == VOICE_RECORDING || g_voiceState == VOICE_PROCESSING) ? cTealHi() : cMuted(), cBg());
-  bool remoteFresh = (g_lastRemoteSensorMs > 0) && (millis() - g_lastRemoteSensorMs < 15000UL);
   String footerStr;
   if (g_voiceState == VOICE_RECORDING) {
-    footerStr = "Dang nghe... noi lenh";
+    footerStr = "Dang nghe...";
   } else if (g_voiceState == VOICE_PROCESSING) {
-    footerStr = "Dang xu ly (Whisper)...";
+    footerStr = "Dang xu ly...";
   } else if (g_voiceBannerText.length() > 0 && millis() < g_voiceBannerUntilMs) {
     footerStr = g_voiceBannerText;
-  } else if (USE_MOCK_SENSORS) {
-    footerStr = "Che do gia lap (TEST)";
-  } else if (g_wakeReady && g_wakeEnabled) {
-    footerStr = String("Goi 'Alexa' | ") + (remoteFresh ? "sensor-01" : "san sang");
-  } else if (remoteFresh) {
-    footerStr = "Cam bien: esp32-sensor-01";
   } else {
-    footerStr = g_lastReading.valid ? "Cam bien thuc te" : "Chua gan cam bien roi";
+    footerStr = g_lastSpokenText;
   }
-  lcd.drawString(footerStr, 120, 304);
+  if (footerStr.length() > 0) {
+    lcd.drawString(footerStr, 120, 304);
+  }
   lcd.endWrite();
 }
 
@@ -842,9 +843,9 @@ void runVoiceCaptureAndSend() {
       lastVoiceMs = millis();
     }
 
-    // Dung som neu nguoi dung cham lai nut MIC (sau toi thieu 600ms)
+    // Dung som neu nguoi dung cham vao o NGHE... o goc tren trai (sau toi thieu 600ms)
     uint16_t tx = 0, ty = 0;
-    if ((millis() - startMs > 600UL) && lcd.getTouch(&tx, &ty) && BTN_TEST.contains(tx, ty)) {
+    if ((millis() - startMs > 600UL) && lcd.getTouch(&tx, &ty) && BTN_WAKE.contains(tx, ty)) {
       g_lastTouchMs = millis();
       break;
     }
@@ -896,7 +897,7 @@ void handleTouch() {
     if (g_wakeReady) {
       wakeWordSetEnabled(!g_wakeEnabled);
       g_voiceBannerText = g_wakeEnabled ? "Alexa: BAT" : "Alexa: TAT";
-      g_voiceBannerUntilMs = millis() + 3000UL;
+      g_voiceBannerUntilMs = millis() + 2000UL;
       g_needsRedraw = true;
     }
   } else if (BTN_LIGHT.contains(tx, ty)) {
@@ -917,14 +918,6 @@ void handleTouch() {
     g_mode = (g_mode == "AUTO") ? "MANUAL" : "AUTO";
     publishState("touch");
     g_needsRedraw = true;
-  } else if (BTN_TEST.contains(tx, ty)) {
-#if USE_MOCK_SENSORS
-    halTriggerOverTempTest();
-    Serial.println("[DEMO] Kich hoat gia lap qua nhiet (+5.5C trong 12s)");
-    g_lastSensorMs = 0; // Ep doc va cap nhat ngay lap tuc
-#else
-    runVoiceCaptureAndSend();
-#endif
   }
 }
 

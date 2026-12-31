@@ -102,7 +102,7 @@ static void wakeWordTask(void* /*pv*/) {
       float target = min(7.0f, 14000.0f / (float)rawPeak);
       agcGain = agcGain * 0.85f + target * 0.15f;
     } else {
-      agcGain = agcGain * 0.98f + 3.5f * 0.02f;
+      agcGain = agcGain * 0.90f + 3.5f * 0.10f; // Hoi nhanh (~0.5s) sau tieng on manh
     }
 
     int32_t boostPeak = 0;
@@ -225,7 +225,7 @@ inline void wakeWordResume() {
   if (!g_wakeReady) return;
   g_wakeNeedClean = true;
   g_wakeDetected = false;
-  g_wakeCooldownUntilMs = millis() + 1800UL;
+  g_wakeCooldownUntilMs = millis() + 900UL;
   g_wakePaused = false;
 }
 
