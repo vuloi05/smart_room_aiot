@@ -1,6 +1,7 @@
 # Sơ đồ chân phần cứng — ESP32-S3 `ES3C28P` (2.8" Capacitive Touch)
 
 Tài liệu đối chiếu từ boot log thực tế qua USB (`SKU=freenove-esp32s3-display-2.8-lcd`) và thông số phần cứng của dòng **LCDWIKI ES3C28P**:
+> Xem hướng dẫn **cắm dây từng cổng, từng màu dây thực tế** (gồm cả `SHT30`, `BH1750`, `PIR`, `Relay CW-026`, `LED MKE-M01`, `Quạt DC 12V`) tại [WIRING_GUIDE.md](WIRING_GUIDE.md).
 - **MCU:** ESP32-S3 (rev `v0.2`, Dual-Core Xtensa LX7 240 MHz)
 - **Bộ nhớ:** **16 MB QSPI Flash** + **8 MB Octal (OPI) PSRAM** → trong `platformio.ini` bắt buộc dùng `board_build.arduino.memory_type = qio_opi`.
 - **Nạp & Debug:** USB Type-C nối trực tiếp USB-Serial/JTAG nội (`GPIO 19/20`, `ARDUINO_USB_CDC_ON_BOOT=1`).
