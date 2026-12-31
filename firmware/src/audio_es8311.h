@@ -189,9 +189,9 @@ inline bool audioInitEs8311OnWire() {
   ok &= es8311WriteRegChecked(0x16, 0x06); // ES8311_MIC_GAIN_36DB
   ok &= es8311WriteRegChecked(0x17, 0xD4); // ADC digital volume cao hon, tranh be tieng
 
-  // 11. DAC unmute + am luong 75% (0xBF)
+  // 11. DAC unmute + am luong vua phai (0xAE) giam dong dinh SC8002B tranh sut ap USB
   ok &= es8311WriteRegChecked(0x31, 0x00); // Unmute DAC
-  ok &= es8311WriteRegChecked(0x32, 0xBF); // DAC volume ~75%
+  ok &= es8311WriteRegChecked(0x32, 0xAE); // DAC volume (~-8.5 dB so voi 0xBF)
 
   if (!g_recBuf) {
     if (psramFound()) {
@@ -303,7 +303,7 @@ inline int audioProbeMicRms() {
 
 inline void audioWriteSilenceMs(int ms) {
   if (!g_i2sTx || ms <= 0) return;
-  int16_t zeros[128 * 2];
+  static int16_t zeros[128 * 2];
   memset(zeros, 0, sizeof(zeros));
   int totalSamples = (AUDIO_SAMPLE_RATE * ms) / 1000;
   int sent = 0;
@@ -335,7 +335,7 @@ inline void audioPlayToneRaw(float freqHz, int durationMs, float amp = 0.36f) {
   if (!g_i2sStarted || !g_es8311Ready || !g_i2sTx) return;
   const int totalSamples = (AUDIO_SAMPLE_RATE * durationMs) / 1000;
   const int fadeSamples = min(totalSamples / 4, (AUDIO_SAMPLE_RATE * 8) / 1000);
-  int16_t stereoChunk[128 * 2];
+  static int16_t stereoChunk[128 * 2];
 
   int produced = 0;
   while (produced < totalSamples) {
@@ -362,44 +362,44 @@ inline void audioPlayToneRaw(float freqHz, int durationMs, float amp = 0.36f) {
 inline void audioChimeBoot() {
   if (!g_i2sStarted || !g_es8311Ready) return;
   audioPaOn();
-  audioPlayToneRaw(523.25f, 95, 0.35f); // C5
+  audioPlayToneRaw(523.25f, 95, 0.22f); // C5
   audioWriteSilenceMs(25);
-  audioPlayToneRaw(783.99f, 130, 0.38f); // G5
+  audioPlayToneRaw(783.99f, 130, 0.24f); // G5
   audioPaOff();
 }
 
 inline void audioChimeStart() {
   if (!g_i2sStarted || !g_es8311Ready) return;
   audioPaOn();
-  audioPlayToneRaw(660.0f, 85, 0.36f); // E5
+  audioPlayToneRaw(660.0f, 85, 0.22f); // E5
   audioWriteSilenceMs(20);
-  audioPlayToneRaw(880.0f, 110, 0.38f); // A5
+  audioPlayToneRaw(880.0f, 110, 0.24f); // A5
   audioPaOff();
 }
 
 inline void audioChimeStop() {
   if (!g_i2sStarted || !g_es8311Ready) return;
   audioPaOn();
-  audioPlayToneRaw(620.0f, 95, 0.35f);
+  audioPlayToneRaw(620.0f, 95, 0.22f);
   audioPaOff();
 }
 
 inline void audioChimeOk() {
   if (!g_i2sStarted || !g_es8311Ready) return;
   audioPaOn();
-  audioPlayToneRaw(587.33f, 80, 0.36f); // D5
+  audioPlayToneRaw(587.33f, 80, 0.22f); // D5
   audioWriteSilenceMs(18);
-  audioPlayToneRaw(783.99f, 80, 0.38f); // G5
+  audioPlayToneRaw(783.99f, 80, 0.24f); // G5
   audioWriteSilenceMs(18);
-  audioPlayToneRaw(1046.5f, 130, 0.40f); // C6
+  audioPlayToneRaw(1046.5f, 130, 0.26f); // C6
   audioPaOff();
 }
 
 inline void audioChimeError() {
   if (!g_i2sStarted || !g_es8311Ready) return;
   audioPaOn();
-  audioPlayToneRaw(330.0f, 115, 0.36f); // E4
+  audioPlayToneRaw(330.0f, 115, 0.22f); // E4
   audioWriteSilenceMs(35);
-  audioPlayToneRaw(246.94f, 150, 0.38f); // B3
+  audioPlayToneRaw(246.94f, 150, 0.24f); // B3
   audioPaOff();
 }

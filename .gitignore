@@ -4,6 +4,7 @@ skills/
 # PlatformIO / Firmware
 firmware/.pio/
 firmware/.vscode/
+firmware/models/
 firmware/src/secrets.h
 firmware_node2/.pio/
 firmware_node2/.vscode/

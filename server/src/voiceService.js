@@ -143,7 +143,9 @@ function buildQueryReply(s, context = {}) {
 
 export function parseVietnameseRule(rawText, context = {}) {
   const transcript = String(rawText || '').trim();
-  const base = stripAccents(transcript);
+  // Thay "tất cả" trước khi bỏ dấu để không đụng độ với động từ "tắt" (cùng thành "tat")
+  const safeTranscript = transcript.replace(/\btất\s+cả\b/gi, 'toàn bộ');
+  const base = stripAccents(safeTranscript);
   const s = normalizeSpokenVietnamese(base);
 
   const emptyResult = {
@@ -182,7 +184,7 @@ export function parseVietnameseRule(rawText, context = {}) {
 
   if (hasScheduleCue && (countdownMatch || dailyMatch)) {
     const schedTarget = detectTarget(s);
-    const wantsOff = /\b(tat|ngat|dong|off)\b/.test(s);
+    const wantsOff = /\b(tat(?!\s+ca\b(?!\s+hai\b))|ngat|dong|off)\b/.test(s);
     const wantsOn = /\b(bat|mo|on)\b/.test(s);
     const schedAction = wantsOff && !wantsOn ? 'OFF' : wantsOn ? 'ON' : null;
 
@@ -357,7 +359,7 @@ export function parseVietnameseRule(rawText, context = {}) {
 
   for (const clause of clauses) {
     const negatedOn = /\b(khong|dung|khoi|giu)\b.*\b(bat|mo|on)\b/.test(clause) || /\bgiu\b.*\btat\b/.test(clause);
-    const hasOff = negatedOn || /\b(tat|ngat|dong|off|xuong)\b/.test(clause);
+    const hasOff = negatedOn || /\b(tat(?!\s+ca\b(?!\s+hai\b))|ngat|dong|off|xuong)\b/.test(clause);
     const hasOn = !negatedOn && /\b(bat|mo|on|len)\b/.test(clause);
 
     const polarity = hasOff && !hasOn ? false : hasOn && !hasOff ? true : lastPolarity;

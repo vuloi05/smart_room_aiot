@@ -11,6 +11,7 @@
  */
 
 #include <Arduino.h>
+#include <esp_system.h>
 #include <Wire.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -26,6 +27,7 @@
 #include "display_driver.h"
 #include "hal_sensors.h"
 #include "audio_es8311.h"
+#include "wake_word_sr.h"
 
 #define FW_VERSION      "2.0.0-mtls"
 #define SCHEMA_VERSION  1
@@ -101,6 +103,7 @@ const TouchRect BTN_LIGHT = {10, 174, 106, 56};
 const TouchRect BTN_FAN   = {124, 174, 106, 56};
 const TouchRect BTN_MODE  = {10, 240, 142, 46};
 const TouchRect BTN_TEST  = {160, 240, 70, 46};
+const TouchRect BTN_WAKE  = {104, 4, 62, 30};
 
 bool g_lightOn = false;
 bool g_fanOn = false;
@@ -128,6 +131,7 @@ VoiceUiState g_voiceState = VOICE_IDLE;
 unsigned long g_voiceProcessingStartMs = 0;
 String g_voiceBannerText = "";
 unsigned long g_voiceBannerUntilMs = 0;
+int g_pendingVoiceChime = 0; // 0 = none, 1 = ok, 2 = error
 
 // Chuyen tieng Viet UTF-8 sang ASCII khong dau de hien dep tren font LCD mac dinh
 String toLcdAscii(const String& src) {
@@ -368,9 +372,9 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
     if (replyCode == "UNKNOWN" || replyCode == "NO_SPEECH" ||
         replyCode == "STT_UNAVAILABLE" || replyCode == "DEVICE_OFFLINE") {
-      audioChimeError();
+      g_pendingVoiceChime = 2;
     } else {
-      audioChimeOk();
+      g_pendingVoiceChime = 1;
     }
     return;
   }
@@ -699,17 +703,28 @@ void drawDashboard() {
   lcd.fillRect(0, 0, 240, 38, cCard());
   lcd.drawFastHLine(0, 38, 240, cBorder());
   lcd.setTextDatum(ML_DATUM);
-  lcd.setTextSize(1.5);
+  lcd.setTextSize(1.3);
   lcd.setTextColor(cText(), cCard());
-  lcd.drawString("SMART ROOM", 10, 19);
+  lcd.drawString("SMART ROOM", 8, 19);
+
+  // Nut bat/tat Edge AI Wake-Word "Alexa" tren thanh tieu de
+  bool wakeActive = g_wakeReady && g_wakeEnabled;
+  uint16_t wkFill = wakeActive ? cTeal() : cBg();
+  uint16_t wkBorder = wakeActive ? cTealHi() : cBorder();
+  lcd.fillRoundRect(BTN_WAKE.x, BTN_WAKE.y, BTN_WAKE.w, BTN_WAKE.h, 6, wkFill);
+  lcd.drawRoundRect(BTN_WAKE.x, BTN_WAKE.y, BTN_WAKE.w, BTN_WAKE.h, 6, wkBorder);
+  lcd.setTextDatum(MC_DATUM);
+  lcd.setTextSize(1.0);
+  lcd.setTextColor(wakeActive ? cText() : cMuted(), wkFill);
+  lcd.drawString(g_wakeReady ? "ALEXA" : "NO AI", BTN_WAKE.x + BTN_WAKE.w / 2, BTN_WAKE.y + BTN_WAKE.h / 2);
 
   // Trang thai ket noi mang ben phai thanh tieu de
   const char* netLabel = !g_wifiConfigured ? "LOCAL" : (mqttClient.connected() ? "MQTT OK" : "OFFLINE");
   uint16_t netColor = !g_wifiConfigured ? cMuted() : (mqttClient.connected() ? cTealHi() : cWarn());
   lcd.setTextDatum(MR_DATUM);
-  lcd.setTextSize(1.2);
+  lcd.setTextSize(1.1);
   lcd.setTextColor(netColor, cCard());
-  lcd.drawString(netLabel, 230, 19);
+  lcd.drawString(netLabel, 232, 19);
 
   // 4 o thong so cam bien (hang 1 & hang 2)
   bool overTemp = g_lastReading.hasTempHumid && (g_lastReading.temp >= g_tempThreshold);
@@ -767,6 +782,8 @@ void drawDashboard() {
     footerStr = g_voiceBannerText;
   } else if (USE_MOCK_SENSORS) {
     footerStr = "Che do gia lap (TEST)";
+  } else if (g_wakeReady && g_wakeEnabled) {
+    footerStr = String("Goi 'Alexa' | ") + (remoteFresh ? "sensor-01" : "san sang");
   } else if (remoteFresh) {
     footerStr = "Cam bien: esp32-sensor-01";
   } else {
@@ -777,17 +794,20 @@ void drawDashboard() {
 }
 
 void runVoiceCaptureAndSend() {
+  wakeWordPause();
   if (!mqttClient.connected()) {
     g_voiceBannerText = "MQTT chua ket noi";
     g_voiceBannerUntilMs = millis() + 4000UL;
     audioChimeError();
     g_needsRedraw = true;
+    wakeWordResume();
     return;
   }
   if (!audioIsReady()) {
     g_voiceBannerText = "Mic ES8311 chua san sang";
     g_voiceBannerUntilMs = millis() + 4000UL;
     g_needsRedraw = true;
+    wakeWordResume();
     return;
   }
 
@@ -799,7 +819,7 @@ void runVoiceCaptureAndSend() {
   audioChimeStart();
   delay(80);
   // Xa khung dem I2S cu va do do on nen (adaptive VAD threshold)
-  int16_t discardBuf[AUDIO_FRAME_SAMPLES];
+  static int16_t discardBuf[AUDIO_FRAME_SAMPLES];
   int baselineRms = audioReadMicFrame(discardBuf, AUDIO_FRAME_SAMPLES);
   int vadThresh = baselineRms * 2 + 120;
   if (vadThresh < 220) vadThresh = 220;
@@ -861,6 +881,7 @@ void runVoiceCaptureAndSend() {
   mqttClient.publish(TOPIC_VOICE_END, endMeta.c_str());
   Serial.printf("[VOICE] Sent %u bytes (%u chunks, baseRms=%d, vad=%d, peakRms=%d, speech=%d)\n",
                 (unsigned)totalBytes, (unsigned)chunks, baselineRms, vadThresh, peakRms, speechDetected ? 1 : 0);
+  wakeWordResume();
 }
 
 void handleTouch() {
@@ -871,7 +892,14 @@ void handleTouch() {
 
   Serial.printf("[TOUCH] x=%u, y=%u\n", tx, ty);
 
-  if (BTN_LIGHT.contains(tx, ty)) {
+  if (BTN_WAKE.contains(tx, ty)) {
+    if (g_wakeReady) {
+      wakeWordSetEnabled(!g_wakeEnabled);
+      g_voiceBannerText = g_wakeEnabled ? "Alexa: BAT" : "Alexa: TAT";
+      g_voiceBannerUntilMs = millis() + 3000UL;
+      g_needsRedraw = true;
+    }
+  } else if (BTN_LIGHT.contains(tx, ty)) {
     g_lightOn = !g_lightOn;
     g_mode = "MANUAL";
     halApplyActuators(g_lightOn, g_fanOn);
@@ -933,6 +961,7 @@ void updateAutoLogic() {
 void setup() {
   Serial.begin(115200);
   delay(800);
+  Serial.printf("[SYS] Reset reason: %d\n", (int)esp_reset_reason());
 
   // Tat mach khuech dai loa ES8311 luc khoi dong (PA_EN muc HIGH = mute)
   pinMode(PIN_AUDIO_PA_EN, OUTPUT);
@@ -944,10 +973,11 @@ void setup() {
 
   lcd.init();
   lcd.setRotation(0); // Man hinh doc 240x320
-  lcd.setBrightness(220);
+  lcd.setBrightness(185);
 
   audioProbeMicRms();
   audioChimeBoot();
+  wakeWordInit();
 
   setupNetwork();
   g_lastMotionSeenMs = millis();
@@ -958,6 +988,26 @@ void setup() {
 void loop() {
   maintainMqtt();
   handleTouch();
+
+  if (g_pendingVoiceChime != 0) {
+    int chime = g_pendingVoiceChime;
+    g_pendingVoiceChime = 0;
+    if (g_needsRedraw) {
+      g_needsRedraw = false;
+      drawDashboard();
+    }
+    wakeWordPause();
+    if (chime == 1) {
+      audioChimeOk();
+    } else {
+      audioChimeError();
+    }
+    wakeWordResume();
+  }
+
+  if (g_voiceState == VOICE_IDLE && wakeWordConsumeDetected()) {
+    runVoiceCaptureAndSend();
+  }
 
   if (g_voiceState == VOICE_PROCESSING && (millis() - g_voiceProcessingStartMs >= 15000UL)) {
     g_voiceState = VOICE_IDLE;
