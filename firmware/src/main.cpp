@@ -697,87 +697,29 @@ void drawSensorCard(int x, int y, int w, int h, const char* label, const String&
 }
 
 void drawDashboard() {
-  lcd.startWrite();
-  lcd.fillScreen(cBg());
+  static bool uiInit = false;
+  static int prevWakeKey = -1;
+  static bool prevOnline = false;
+  static String prevTempText = "";
+  static bool prevOverTemp = false;
+  static String prevHumidText = "";
+  static String prevLuxText = "";
+  static String prevPirText = "";
+  static bool prevLightOn = false;
+  static bool prevFanOn = false;
+  static bool prevIsAuto = false;
+  static String prevFooterStr = "";
 
-  // Thanh trang thai tren cung
-  lcd.fillRect(0, 0, 240, 38, cCard());
-  lcd.drawFastHLine(0, 38, 240, cBorder());
-
-  // Nut bat/tat Edge AI Wake-Word "Alexa" ben trai thanh tieu de
-  bool wakeActive = g_wakeReady && g_wakeEnabled;
-  uint16_t wkFill = cBg();
-  uint16_t wkBorder = cBorder();
-  uint16_t wkTextColor = cMuted();
-  const char* wkLabel = g_wakeReady ? "ALEXA" : "NO AI";
-  if (g_voiceState == VOICE_RECORDING) {
-    wkFill = cWarn();
-    wkBorder = lcd.color565(253, 186, 116);
-    wkTextColor = cText();
-    wkLabel = "NGHE...";
-  } else if (g_voiceState == VOICE_PROCESSING) {
-    wkFill = lcd.color565(20, 74, 82);
-    wkBorder = cTealHi();
-    wkTextColor = cText();
-    wkLabel = "XU LY...";
-  } else if (wakeActive) {
-    wkFill = cTeal();
-    wkBorder = cTealHi();
-    wkTextColor = cText();
-  }
-  lcd.fillRoundRect(BTN_WAKE.x, BTN_WAKE.y, BTN_WAKE.w, BTN_WAKE.h, 6, wkFill);
-  lcd.drawRoundRect(BTN_WAKE.x, BTN_WAKE.y, BTN_WAKE.w, BTN_WAKE.h, 6, wkBorder);
-  lcd.setTextDatum(MC_DATUM);
-  lcd.setTextSize(1.1);
-  lcd.setTextColor(wkTextColor, wkFill);
-  lcd.drawString(wkLabel, BTN_WAKE.x + BTN_WAKE.w / 2, BTN_WAKE.y + BTN_WAKE.h / 2);
-
-  // Trang thai ket noi mang ben phai thanh tieu de: ● ON / ● OFF
+  // Tinh toan gia tri hien tai truoc khi cham vao SPI/LCD
+  int wakeKey = ((int)g_voiceState << 2) | (g_wakeReady ? 2 : 0) | (g_wakeEnabled ? 1 : 0);
   bool isOnline = mqttClient.connected();
-  uint16_t netColor = isOnline ? cTealHi() : cWarn();
-  lcd.fillCircle(isOnline ? 200 : 192, 19, 4, netColor);
-  lcd.setTextDatum(MR_DATUM);
-  lcd.setTextSize(1.2);
-  lcd.setTextColor(netColor, cCard());
-  lcd.drawString(isOnline ? "ON" : "OFF", 230, 19);
-
-  // 4 o thong so cam bien (hang 1 & hang 2)
   bool overTemp = g_lastReading.hasTempHumid && (g_lastReading.temp >= g_tempThreshold);
   String tempText = g_lastReading.hasTempHumid ? (String(g_lastReading.temp, 1) + " C") : String("--.- C");
   String humidText = g_lastReading.hasTempHumid ? (String(g_lastReading.humid, 1) + " %") : String("--.- %");
   String luxText = g_lastReading.hasLux ? (String(g_lastReading.lux) + " lx") : String("--- lx");
   String pirText = g_lastReading.hasPir ? String(g_lastReading.motion ? "CO" : "KHONG") : String("Chua co");
-
-  drawSensorCard(10, 48, 106, 54, "Nhiet do", tempText, overTemp);
-  drawSensorCard(124, 48, 106, 54, "Do am", humidText, false);
-  drawSensorCard(10, 110, 106, 54, "Anh sang", luxText, false);
-  drawSensorCard(124, 110, 106, 54, "Chuyen dong", pirText, false);
-
-  // 2 nut dieu khien DEN & QUAT (gon gang, khong hien ten chan GPIO)
-  drawButton(BTN_LIGHT,
-             g_lightOn ? "DEN: ON" : "DEN: OFF",
-             "",
-             g_lightOn ? cTeal() : cCard(),
-             g_lightOn ? cTealHi() : cBorder());
-
-  drawButton(BTN_FAN,
-             g_fanOn ? "QUAT: ON" : "QUAT: OFF",
-             "",
-             g_fanOn ? cTeal() : cCard(),
-             g_fanOn ? cTealHi() : cBorder());
-
-  // Hang nut duoi: nut CHE DO rong toan man hinh
   bool isAuto = (g_mode == "AUTO");
-  drawButton(BTN_MODE,
-             isAuto ? "CHE DO: TU DONG" : "CHE DO: THU CONG",
-             "",
-             isAuto ? lcd.color565(20, 74, 82) : lcd.color565(82, 46, 20),
-             isAuto ? cTealHi() : cWarn());
 
-  // Thanh chan trang: chi hien trang thai nghe/xu ly hoac cau noi gan nhat cua nguoi dung
-  lcd.setTextDatum(MC_DATUM);
-  lcd.setTextSize(1.0);
-  lcd.setTextColor((g_voiceState == VOICE_RECORDING || g_voiceState == VOICE_PROCESSING) ? cTealHi() : cMuted(), cBg());
   String footerStr;
   if (g_voiceState == VOICE_RECORDING) {
     footerStr = "Dang nghe...";
@@ -788,9 +730,127 @@ void drawDashboard() {
   } else {
     footerStr = g_lastSpokenText;
   }
-  if (footerStr.length() > 0) {
-    lcd.drawString(footerStr, 120, 304);
+  bool footerHi = (g_voiceState == VOICE_RECORDING || g_voiceState == VOICE_PROCESSING);
+
+  bool dWake   = !uiInit || (wakeKey != prevWakeKey);
+  bool dNet    = !uiInit || (isOnline != prevOnline);
+  bool dTemp   = !uiInit || (tempText != prevTempText) || (overTemp != prevOverTemp);
+  bool dHumid  = !uiInit || (humidText != prevHumidText);
+  bool dLux    = !uiInit || (luxText != prevLuxText);
+  bool dPir    = !uiInit || (pirText != prevPirText);
+  bool dLight  = !uiInit || (g_lightOn != prevLightOn);
+  bool dFan    = !uiInit || (g_fanOn != prevFanOn);
+  bool dMode   = !uiInit || (isAuto != prevIsAuto);
+  bool dFooter = !uiInit || (footerStr != prevFooterStr);
+
+  if (!dWake && !dNet && !dTemp && !dHumid && !dLux && !dPir && !dLight && !dFan && !dMode && !dFooter) {
+    return;
   }
+
+  lcd.startWrite();
+
+  if (!uiInit) {
+    lcd.fillScreen(cBg());
+    lcd.fillRect(0, 0, 240, 38, cCard());
+    lcd.drawFastHLine(0, 38, 240, cBorder());
+  }
+
+  if (dWake) {
+    bool wakeActive = g_wakeReady && g_wakeEnabled;
+    uint16_t wkFill = cBg();
+    uint16_t wkBorder = cBorder();
+    uint16_t wkTextColor = cMuted();
+    const char* wkLabel = g_wakeReady ? "ALEXA" : "NO AI";
+    if (g_voiceState == VOICE_RECORDING) {
+      wkFill = cWarn();
+      wkBorder = lcd.color565(253, 186, 116);
+      wkTextColor = cText();
+      wkLabel = "NGHE...";
+    } else if (g_voiceState == VOICE_PROCESSING) {
+      wkFill = lcd.color565(20, 74, 82);
+      wkBorder = cTealHi();
+      wkTextColor = cText();
+      wkLabel = "XU LY...";
+    } else if (wakeActive) {
+      wkFill = cTeal();
+      wkBorder = cTealHi();
+      wkTextColor = cText();
+    }
+    lcd.fillRoundRect(BTN_WAKE.x, BTN_WAKE.y, BTN_WAKE.w, BTN_WAKE.h, 6, wkFill);
+    lcd.drawRoundRect(BTN_WAKE.x, BTN_WAKE.y, BTN_WAKE.w, BTN_WAKE.h, 6, wkBorder);
+    lcd.setTextDatum(MC_DATUM);
+    lcd.setTextSize(1.1);
+    lcd.setTextColor(wkTextColor, wkFill);
+    lcd.drawString(wkLabel, BTN_WAKE.x + BTN_WAKE.w / 2, BTN_WAKE.y + BTN_WAKE.h / 2);
+    prevWakeKey = wakeKey;
+  }
+
+  if (dNet) {
+    lcd.fillRect(180, 2, 58, 34, cCard());
+    uint16_t netColor = isOnline ? cTealHi() : cWarn();
+    lcd.fillCircle(isOnline ? 200 : 192, 19, 4, netColor);
+    lcd.setTextDatum(MR_DATUM);
+    lcd.setTextSize(1.2);
+    lcd.setTextColor(netColor, cCard());
+    lcd.drawString(isOnline ? "ON" : "OFF", 230, 19);
+    prevOnline = isOnline;
+  }
+
+  if (dTemp) {
+    drawSensorCard(10, 48, 106, 54, "Nhiet do", tempText, overTemp);
+    prevTempText = tempText;
+    prevOverTemp = overTemp;
+  }
+  if (dHumid) {
+    drawSensorCard(124, 48, 106, 54, "Do am", humidText, false);
+    prevHumidText = humidText;
+  }
+  if (dLux) {
+    drawSensorCard(10, 110, 106, 54, "Anh sang", luxText, false);
+    prevLuxText = luxText;
+  }
+  if (dPir) {
+    drawSensorCard(124, 110, 106, 54, "Chuyen dong", pirText, false);
+    prevPirText = pirText;
+  }
+
+  if (dLight) {
+    drawButton(BTN_LIGHT,
+               g_lightOn ? "DEN: ON" : "DEN: OFF",
+               "",
+               g_lightOn ? cTeal() : cCard(),
+               g_lightOn ? cTealHi() : cBorder());
+    prevLightOn = g_lightOn;
+  }
+  if (dFan) {
+    drawButton(BTN_FAN,
+               g_fanOn ? "QUAT: ON" : "QUAT: OFF",
+               "",
+               g_fanOn ? cTeal() : cCard(),
+               g_fanOn ? cTealHi() : cBorder());
+    prevFanOn = g_fanOn;
+  }
+  if (dMode) {
+    drawButton(BTN_MODE,
+               isAuto ? "CHE DO: TU DONG" : "CHE DO: THU CONG",
+               "",
+               isAuto ? lcd.color565(20, 74, 82) : lcd.color565(82, 46, 20),
+               isAuto ? cTealHi() : cWarn());
+    prevIsAuto = isAuto;
+  }
+
+  if (dFooter) {
+    lcd.fillRect(0, 292, 240, 28, cBg());
+    if (footerStr.length() > 0) {
+      lcd.setTextDatum(MC_DATUM);
+      lcd.setTextSize(1.0);
+      lcd.setTextColor(footerHi ? cTealHi() : cMuted(), cBg());
+      lcd.drawString(footerStr, 120, 304);
+    }
+    prevFooterStr = footerStr;
+  }
+
+  uiInit = true;
   lcd.endWrite();
 }
 
