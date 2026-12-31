@@ -34,6 +34,14 @@ function stripAccents(str) {
 
 function normalizeSpokenVietnamese(s) {
   let out = s
+    .replace(/\blanh quat\b/g, 'lanh qua')
+    .replace(/\bnong quat\b/g, 'nong qua')
+    .replace(/\btoi quai\b/g, 'toi qua')
+    .replace(/\btoi quat\b/g, 'tat quat')
+    .replace(/\b(toan vo|con bo|toan bo)\b/g, 'toan bo')
+    .replace(/\b(chet bi|tiet bi)\b/g, 'thiet bi')
+    .replace(/\bquac\b/g, 'quat')
+    .replace(/\btap\s+(?=(den|quat|bong|het|tat ca|toan bo|thiet bi)\b)/g, 'tat ')
     .replace(/\bnua tieng\b/g, '30 phut')
     .replace(/\bnua gio\b/g, '30 phut')
     .replace(/\b(mot|1)\s*(tieng|gio)\s*ruoi\b/g, '90 phut')
@@ -71,7 +79,7 @@ function normalizeSpokenVietnamese(s) {
 }
 
 function detectTarget(s) {
-  const mentionsAll = /\b(tat ca|het|toan bo|ca hai|ca den va quat|ca quat va den|all)\b/.test(s);
+  const mentionsAll = /\b(tat ca|het|toan bo|ca hai|ca den va quat|ca quat va den|thiet bi|all)\b/.test(s);
   const mentionsLight = /\b(den|bong|light)\b/.test(s);
   const mentionsFan = /\b(quat|fan|gio)\b/.test(s);
   if (mentionsAll || (mentionsLight && mentionsFan)) return 'all';
@@ -87,7 +95,7 @@ function buildQueryReply(s, context = {}) {
   const tele = state.latestTelemetry || null;
 
   const asksSchedule = /\b(lich|hen gio)\b/.test(s);
-  const asksClimate = /\b(nhiet do|do am|anh sang|may do|nong khong|lanh khong|co nguoi|hien dien)\b/.test(s);
+  const asksClimate = /\b(nhiet do|do am|anh sang|may do|nong khong|lanh khong|co nguoi|co ai|hien dien)\b/.test(s);
   const asksDevices = /\b(den|quat|thiet bi|dang bat|dang tat|co gi|trang thai|kiem tra|the nao|ra sao)\b/.test(s);
 
   const parts = [];
@@ -104,8 +112,12 @@ function buildQueryReply(s, context = {}) {
   if (asksClimate) {
     if (tele && typeof tele.temp === 'number') {
       const motionText = Number(tele.motion) === 1 ? 'có người trong phòng' : 'phòng đang trống';
+      const lightText =
+        typeof tele.lux === 'number'
+          ? `ánh sáng ${Math.round(tele.lux)} lux`
+          : 'chưa có cảm biến ánh sáng';
       parts.push(
-        `Nhiệt độ phòng là ${tele.temp.toFixed(1)} độ C, độ ẩm ${Number(tele.humid ?? 0).toFixed(0)}%, ánh sáng ${Math.round(Number(tele.lux ?? 0))} lux, ${motionText}.`
+        `Nhiệt độ phòng là ${tele.temp.toFixed(1)} độ C, độ ẩm ${Number(tele.humid ?? 0).toFixed(0)}%, ${lightText}, ${motionText}.`
       );
     } else {
       const thresh = Number(config.tempThreshold ?? 30);
@@ -116,7 +128,7 @@ function buildQueryReply(s, context = {}) {
   }
 
   if (asksDevices || parts.length === 0) {
-    const connText = state.online ? 'Mạch ES3C28P đang trực tuyến' : 'Mạch ES3C28P đang ngoại tuyến';
+    const connText = state.online ? 'Hệ thống phòng đang trực tuyến' : 'Hệ thống phòng đang ngoại tuyến';
     const lightText = state.light ? 'đèn phòng đang bật' : 'đèn phòng đang tắt';
     const fanText = state.fan ? 'quạt làm mát đang bật' : 'quạt làm mát đang tắt';
     const modeText = state.mode === 'AUTO' ? 'chế độ tự động' : 'chế độ thủ công';
@@ -215,9 +227,17 @@ export function parseVietnameseRule(rawText, context = {}) {
   }
 
   // --------------------------------------------------------------------------
-  // 3. Chỉnh ngưỡng tự động hóa ("Đặt ngưỡng bật quạt 28 độ", "Đổi ngưỡng ánh sáng 150 lux")
+  // 3. Chỉnh ngưỡng tự động hóa ("Đặt ngưỡng bật quạt 28 độ", "Nhiệt độ trên 20 độ C thì bật quạt")
   // --------------------------------------------------------------------------
-  if (/\b(dat|cai|chinh|doi|sua|thiet lap)\b.*\b(nguong|nhiet do|anh sang|thoi gian vang)\b/.test(s)) {
+  const explicitCfg = /\b(dat|cai|chinh|doi|sua|thiet lap)\b.*\b(nguong|nhiet do|anh sang|thoi gian vang)\b/.test(s);
+  const naturalTempRule =
+    /\bnhiet do\b.*\b(tren|tu|vuot|lon hon|duoi|thap hon)\b.*\d{2}/.test(s) &&
+    /\b(bat|tat|mo)\b.*\bquat\b/.test(s);
+  const naturalLuxRule =
+    /\banh sang\b.*\b(duoi|thap hon|tren|tu|vuot)\b.*\d{2,4}\s*(?:lux|lx)\b/.test(s) &&
+    /\b(bat|tat|mo)\b.*\bden\b/.test(s);
+
+  if (explicitCfg || naturalTempRule || naturalLuxRule) {
     const configPatch = {};
     const cfgNotes = [];
 
@@ -226,7 +246,7 @@ export function parseVietnameseRule(rawText, context = {}) {
       const val = Number(tempMatch[1].replace(',', '.'));
       if (val >= 15 && val <= 50) {
         configPatch.tempThreshold = val;
-        cfgNotes.push(`ngưỡng bật quạt ${val} °C`);
+        cfgNotes.push(`ngưỡng bật/tắt quạt ${val} °C`);
       }
     }
 
@@ -249,12 +269,13 @@ export function parseVietnameseRule(rawText, context = {}) {
     }
 
     if (cfgNotes.length > 0) {
+      const autoHint = !explicitCfg ? ' (áp dụng khi ở chế độ tự động)' : '';
       return {
         ...emptyResult,
         intent: 'CONFIG_UPDATE',
         configPatch,
         reply_code: 'CONFIG_UPDATED',
-        reply_text: `Đã cập nhật ${cfgNotes.join(', ')}.`
+        reply_text: `Đã cập nhật ${cfgNotes.join(', ')}${autoHint}.`
       };
     }
   }
@@ -296,7 +317,7 @@ export function parseVietnameseRule(rawText, context = {}) {
   // 5. Hỏi - Đáp trạng thái phòng ("Phòng đang bật gì?", "Nhiệt độ bao nhiêu?")
   // --------------------------------------------------------------------------
   const looksLikeQuestion =
-    /\b(bao nhieu|may do|the nao|ra sao|co dang|dang bat|dang tat|co gi|kiem tra|trang thai|xem lich|co lich|nhiet do|do am|anh sang|co nguoi khong)\b/.test(
+    /\b(bao nhieu|may do|the nao|ra sao|co dang|dang bat|dang tat|co gi|kiem tra|trang thai|xem lich|co lich|nhiet do|do am|anh sang|co nguoi khong|co ai khong|co ai trong phong)\b/.test(
       s
     ) && !/\b(bat den|tat den|bat quat|tat quat|mo den|mo quat|tat het|bat tat ca|tat ca)\b/.test(s);
 
@@ -322,8 +343,12 @@ export function parseVietnameseRule(rawText, context = {}) {
     actions.mode = 'MANUAL';
   }
 
-  // Tách mệnh đề theo dấu câu hoặc từ nối đối lập/liệt kê
-  const clauses = s
+  // Tách mệnh đề theo dấu câu, từ nối, hoặc ranh giới "thiết bị + hành động" ("tắt quạt bật đèn")
+  const clauseSource = s.replace(
+    /\b(den|bong|quat|thiet bi)\s+(?=(?:bat|mo|tat|ngat|dong|khong|dung|giu)\b)/g,
+    '$1, '
+  );
+  const clauses = clauseSource
     .split(/(?:[,;.]|\b(?:nhung|con|ma|roi|va)\b)/)
     .map((c) => c.trim())
     .filter(Boolean);
@@ -339,7 +364,7 @@ export function parseVietnameseRule(rawText, context = {}) {
     if (hasOff && !hasOn) lastPolarity = false;
     else if (hasOn && !hasOff) lastPolarity = true;
 
-    const cAll = /\b(tat ca|het|toan bo|ca hai|all)\b/.test(clause);
+    const cAll = /\b(tat ca|het|toan bo|ca hai|thiet bi|all)\b/.test(clause);
     const cLight = /\b(den|bong|light)\b/.test(clause);
     const cFan = /\b(quat|fan|gio)\b/.test(clause);
 
@@ -351,14 +376,17 @@ export function parseVietnameseRule(rawText, context = {}) {
       if (cFan && polarity !== null) actions.fan = polarity;
     }
 
-    // Ngữ cảnh tự nhiên trong mệnh đề
-    if (!cLight && /\b(toi qua|khong thay duong|thieu sang)\b/.test(clause)) {
+    // Ngữ cảnh tự nhiên trong mệnh đề (cho phép cả khi kèm từ khóa thiết bị như "lạnh quá tắt quạt")
+    if (/\b(toi qua|hoi toi|khong thay duong|thieu sang)\b/.test(clause) && !hasOff) {
       actions.light = true;
     }
-    if (!cFan && /\b(nong qua|oi buc|ngot ngat)\b/.test(clause)) {
+    if (/\b(sang qua|choi qua)\b/.test(clause) && !hasOn) {
+      actions.light = false;
+    }
+    if (/\b(nong qua|hoi nong|nong that|oi buc|ngot ngat)\b/.test(clause) && !hasOff) {
       actions.fan = true;
     }
-    if (!cFan && /\b(lanh qua|ret qua|mat roi)\b/.test(clause)) {
+    if (/\b(lanh qua|hoi lanh|ret qua|mat roi)\b/.test(clause) && !hasOn) {
       actions.fan = false;
     }
   }
@@ -391,8 +419,7 @@ export function parseVietnameseRule(rawText, context = {}) {
       ...emptyResult,
       intent: 'UNKNOWN',
       reply_code: 'UNKNOWN',
-      reply_text:
-        'Chưa hiểu câu lệnh. Hãy thử: "Bật đèn nhưng tắt quạt", "Tắt đèn sau 15 phút", "Đi ngủ", hoặc "Phòng đang bật gì?".'
+      reply_text: 'Chưa hiểu câu lệnh.'
     };
   }
 
@@ -419,30 +446,102 @@ export function parseVietnameseRule(rawText, context = {}) {
   };
 }
 
+const LOCAL_STT_URL = (process.env.LOCAL_STT_URL || 'http://127.0.0.1:5005/transcribe').trim();
+
+async function transcribeWithLocalWhisper(audioBase64, mimeType) {
+  const audioBuf = Buffer.from(audioBase64, 'base64');
+  if (audioBuf.length === 0) {
+    return { ok: true, text: '', elapsedMs: 0, device: 'local' };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const resp = await fetch(LOCAL_STT_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': (mimeType || 'audio/wav').split(';')[0].trim()
+      },
+      body: audioBuf,
+      signal: controller.signal
+    });
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => '');
+      return { ok: false, error: `HTTP_${resp.status}`, detail: errBody.slice(0, 160) };
+    }
+    const data = await resp.json();
+    return {
+      ok: true,
+      text: String(data.text || '').trim(),
+      elapsedMs: Number(data.elapsedMs || 0),
+      device: data.device || 'local',
+      model: data.model || 'whisper'
+    };
+  } catch (err) {
+    return { ok: false, error: 'UNAVAILABLE', detail: err.message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function parseVoiceCommand({ text, audioBase64, mimeType, context = {} }) {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
 
-  // Nếu có text từ trình duyệt / STT cục bộ -> xử lý nhanh nội bộ (0 ms, 100% riêng tư)
-  if (text && !audioBase64) {
+  // 1. Có âm thanh -> ưu tiên tuyệt đối Local Whisper STT (100% nội bộ, không gửi lên mạng)
+  if (audioBase64) {
+    const stt = await transcribeWithLocalWhisper(audioBase64, mimeType);
+    if (stt.ok) {
+      if (!stt.text) {
+        return {
+          transcript: '(không nghe rõ lời nói)',
+          intent: 'UNKNOWN',
+          actions: { light: null, fan: null, mode: null },
+          schedule: null,
+          clearSchedules: false,
+          configPatch: null,
+          reply_code: 'NO_SPEECH',
+          reply_text: 'Không nghe rõ lời nói. Hãy nói gần micro hơn và thử lại.',
+          provider: 'local-whisper',
+          sttMs: stt.elapsedMs
+        };
+      }
+      const parsed = parseVietnameseRule(stt.text, context);
+      return {
+        ...parsed,
+        provider: 'local-whisper+smart-rule',
+        sttMs: stt.elapsedMs,
+        sttDevice: stt.device,
+        sttModel: stt.model
+      };
+    }
+
+    return {
+      transcript: '(chưa kết nối được Local STT)',
+      intent: 'UNKNOWN',
+      actions: { light: null, fan: null, mode: null },
+      schedule: null,
+      clearSchedules: false,
+      configPatch: null,
+      reply_code: 'STT_UNAVAILABLE',
+      reply_text: 'Dịch vụ Local STT (Whisper 127.0.0.1:5005) chưa khởi động hoặc đang tải mô hình.',
+      provider: 'local-whisper'
+    };
+  }
+
+  // 2. Có text -> xử lý nhanh nội bộ (0 ms, 100% riêng tư)
+  if (text) {
     const localResult = parseVietnameseRule(text, context);
     if (localResult.intent !== 'UNKNOWN' || !apiKey) {
       return localResult;
     }
   }
 
-  if (apiKey && (audioBase64 || text)) {
+  if (apiKey && text) {
     try {
-      const parts = [{ text: SYSTEM_INSTRUCTION }];
-      if (audioBase64) {
-        parts.push({
-          inline_data: {
-            mime_type: mimeType || 'audio/wav',
-            data: audioBase64
-          }
-        });
-      } else {
-        parts.push({ text: `Câu lệnh của người dùng: "${text}"` });
-      }
+      const parts = [
+        { text: SYSTEM_INSTRUCTION },
+        { text: `Câu lệnh của người dùng: "${text}"` }
+      ];
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
       const resp = await fetch(url, {
@@ -490,20 +589,5 @@ export async function parseVoiceCommand({ text, audioBase64, mimeType, context =
     }
   }
 
-  if (text) {
-    return parseVietnameseRule(text, context);
-  }
-
-  return {
-    transcript: '(chưa có bộ STT cục bộ cho tệp ghi âm)',
-    intent: 'UNKNOWN',
-    actions: { light: null, fan: null, mode: null },
-    schedule: null,
-    clearSchedules: false,
-    configPatch: null,
-    reply_code: 'UNKNOWN',
-    reply_text:
-      'Trình duyệt này gửi đoạn ghi âm thô; hãy mở bằng Safari/Chrome (HTTPS) hoặc cài thêm Local STT Whisper trên máy chủ.',
-    provider: 'smart-rule-v2'
-  };
+  return parseVietnameseRule(text || '', context);
 }

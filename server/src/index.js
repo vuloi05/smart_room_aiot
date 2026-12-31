@@ -288,11 +288,118 @@ const MQTT_SUB_TOPICS = [
   'smartroom/+/state',
   'smartroom/+/alert',
   'smartroom/+/meta',
+  'smartroom/+/voice/start',
+  'smartroom/+/voice/chunk',
+  'smartroom/+/voice/end',
   // Tuong thich nguoc tam thoi cho thiet bi chua nap lai firmware topic moi
   'room/telemetry',
   'room/state',
   'room/alert'
 ];
+
+const mqttVoiceSessions = new Map();
+const MAX_VOICE_PCM_BYTES = 320000; // ~10s @ 16kHz 16-bit mono
+
+function buildMonoPcm16Wav(pcmBuf, sampleRate = 16000) {
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcmBuf.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcmBuf.length, 40);
+  return Buffer.concat([header, pcmBuf]);
+}
+
+async function handleMqttVoiceTopic(topic, rawPayload) {
+  const m = String(topic || '').match(/^smartroom\/([^/]+)\/voice\/(start|chunk|end)$/);
+  if (!m) return false;
+  const [, deviceId, action] = m;
+
+  if (action === 'start') {
+    mqttVoiceSessions.set(deviceId, {
+      chunks: [],
+      totalBytes: 0,
+      sampleRate: 16000,
+      startedAt: Date.now()
+    });
+    try {
+      const meta = JSON.parse(rawPayload.toString('utf8'));
+      if (Number(meta.sampleRate) >= 8000 && Number(meta.sampleRate) <= 48000) {
+        mqttVoiceSessions.get(deviceId).sampleRate = Number(meta.sampleRate);
+      }
+    } catch {
+      // ignore empty/non-json start metadata
+    }
+    return true;
+  }
+
+  if (action === 'chunk') {
+    const sess = mqttVoiceSessions.get(deviceId);
+    if (!sess) return true;
+    const chunkBuf = Buffer.isBuffer(rawPayload) ? rawPayload : Buffer.from(rawPayload);
+    if (sess.totalBytes + chunkBuf.length <= MAX_VOICE_PCM_BYTES) {
+      sess.chunks.push(chunkBuf);
+      sess.totalBytes += chunkBuf.length;
+    }
+    return true;
+  }
+
+  if (action === 'end') {
+    const sess = mqttVoiceSessions.get(deviceId);
+    mqttVoiceSessions.delete(deviceId);
+    if (!sess || sess.totalBytes === 0) {
+      mqttClient.publish(
+        `smartroom/${deviceId}/voice/reply`,
+        JSON.stringify({
+          ok: true,
+          transcript: '',
+          intent: 'UNKNOWN',
+          reply_code: 'NO_SPEECH',
+          reply_text: 'Khong nhan duoc am thanh.'
+        }),
+        { qos: 1 }
+      );
+      return true;
+    }
+
+    const pcmBuf = Buffer.concat(sess.chunks);
+    const wavBuf = buildMonoPcm16Wav(pcmBuf, sess.sampleRate);
+    console.log(`[MQTT Voice] Received ${pcmBuf.length} PCM bytes from ${deviceId}`);
+
+    const result = await executeVoiceCommand({
+      audioBase64: wavBuf.toString('base64'),
+      mimeType: 'audio/wav',
+      deviceId,
+      actorUsername: deviceId
+    });
+
+    mqttClient.publish(
+      `smartroom/${deviceId}/voice/reply`,
+      JSON.stringify({
+        ok: true,
+        transcript: result.transcript || '',
+        intent: result.intent || 'UNKNOWN',
+        reply_code: result.reply_code || 'UNKNOWN',
+        reply_text: result.reply_text || ''
+      }),
+      { qos: 1 }
+    );
+    return true;
+  }
+  return false;
+}
 
 function parseMqttTopic(topic) {
   const parts = String(topic || '').split('/');
@@ -346,6 +453,9 @@ mqttClient.on('error', (err) => {
 
 mqttClient.on('message', async (topic, rawPayload) => {
   try {
+    // Xu ly luong am thanh nhi phan tu nut ES3C28P truoc khi parse JSON
+    if (await handleMqttVoiceTopic(topic, rawPayload)) return;
+
     const { topicDeviceId, channel } = parseMqttTopic(topic);
     if (!channel) return;
     const data = JSON.parse(rawPayload.toString('utf8'));
@@ -1039,23 +1149,13 @@ app.delete('/api/schedules/:id', requireAuth, requireRole('admin'), async (req, 
   res.json({ ok: true });
 });
 
-app.post('/api/voice-command', requireAuth, requireRole('admin'), async (req, res) => {
-  let text = '';
-  let audioBase64 = '';
-  let mimeType = 'audio/wav';
-  let deviceId = 'web-client';
-
-  if (Buffer.isBuffer(req.body)) {
-    audioBase64 = req.body.toString('base64');
-    mimeType = req.headers['content-type'] || 'audio/wav';
-    deviceId = String(req.headers['x-device-id'] || DEFAULT_DEVICE_ID);
-  } else if (req.body && typeof req.body === 'object') {
-    text = req.body.text || '';
-    audioBase64 = req.body.audioBase64 || '';
-    mimeType = req.body.mimeType || 'audio/wav';
-    deviceId = req.body.deviceId || 'web-client';
-  }
-
+async function executeVoiceCommand({
+  text = '',
+  audioBase64 = '',
+  mimeType = 'audio/wav',
+  deviceId = 'web-client',
+  actorUsername = 'admin'
+}) {
   const { config: currentConfig, state: currentStateDoc } = await ensureDefaults();
   const serializedCurrent = serializeState(currentStateDoc);
   const activeSchedules = await Schedule.find({ enabled: true }).sort({ createdAt: -1 }).lean();
@@ -1111,7 +1211,7 @@ app.post('/api/voice-command', requireAuth, requireRole('admin'), async (req, re
       runAt,
       timeOfDay: cleanTime,
       enabled: true,
-      createdBy: req.user?.username || 'admin'
+      createdBy: actorUsername
     });
     broadcast('schedules_changed', { id: createdSched._id });
   }
@@ -1123,6 +1223,7 @@ app.post('/api/voice-command', requireAuth, requireRole('admin'), async (req, re
       { $set: result.configPatch },
       { upsert: true, new: true }
     );
+    publishRetainedConfig(updatedCfg);
     if (serializedCurrent?.online) {
       publishCommand({
         tempThreshold: updatedCfg.tempThreshold,
@@ -1135,7 +1236,7 @@ app.post('/api/voice-command', requireAuth, requireRole('admin'), async (req, re
     broadcast('config', updatedCfg);
   }
 
-  // 4. Thực thi lệnh điều khiển / kịch bản ngữ cảnh (có xác nhận thật từ ES3C28P)
+  // 4. Thực thi lệnh điều khiển / kịch bản ngữ cảnh (có xác nhận thật từ mạch)
   const cmd = { source: 'voice' };
   const expected = {};
 
@@ -1155,9 +1256,9 @@ app.post('/api/voice-command', requireAuth, requireRole('admin'), async (req, re
   if (Object.keys(expected).length > 0) {
     if (!serializedCurrent?.online) {
       result.reply_code = 'DEVICE_OFFLINE';
-      result.reply_text = 'Thiết bị ES3C28P đang ngoại tuyến, không thể thực hiện lệnh ngay lúc này.';
+      result.reply_text = 'Hệ thống mạch điều khiển đang ngoại tuyến, không thể thực hiện lệnh ngay lúc này.';
     } else {
-      lastCommandActor = { username: req.user?.username || 'admin', at: Date.now() };
+      lastCommandActor = { username: actorUsername, at: Date.now() };
       const confirm = await publishAndAwaitConfirm(DEFAULT_DEVICE_ID, cmd, expected);
       if (confirm.confirmed && expected.mode) {
         await RoomConfig.findOneAndUpdate(
@@ -1182,6 +1283,33 @@ app.post('/api/voice-command', requireAuth, requireRole('admin'), async (req, re
   });
   broadcast('voice', logEntry);
 
+  return result;
+}
+
+app.post('/api/voice-command', requireAuth, requireRole('admin'), async (req, res) => {
+  let text = '';
+  let audioBase64 = '';
+  let mimeType = 'audio/wav';
+  let deviceId = 'web-client';
+
+  if (Buffer.isBuffer(req.body)) {
+    audioBase64 = req.body.toString('base64');
+    mimeType = req.headers['content-type'] || 'audio/wav';
+    deviceId = String(req.headers['x-device-id'] || DEFAULT_DEVICE_ID);
+  } else if (req.body && typeof req.body === 'object') {
+    text = req.body.text || '';
+    audioBase64 = req.body.audioBase64 || '';
+    mimeType = req.body.mimeType || 'audio/wav';
+    deviceId = req.body.deviceId || 'web-client';
+  }
+
+  const result = await executeVoiceCommand({
+    text,
+    audioBase64,
+    mimeType,
+    deviceId,
+    actorUsername: req.user?.username || 'admin'
+  });
   res.json(result);
 });
 

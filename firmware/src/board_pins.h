@@ -32,12 +32,15 @@
 #define PIN_TOUCH_RST 18
 
 // --- Audio Codec ES8311 (I2C 0x18 + I2S Full-Duplex) ---
-#define PIN_AUDIO_PA_EN 1 // Muc LOW de bat khuech dai loa
-#define PIN_I2S_MCLK    4
-#define PIN_I2S_BCLK    5
-#define PIN_I2S_DOUT    6
-#define PIN_I2S_LRCK    7
-#define PIN_I2S_DIN     8
+// Theo schematic chinh thuc LCDWiki ES3C28P (2.8inch_ESP32-S3_Display_Schematic.pdf):
+// - IO6 (I2S_DO) -> ES8311 pin 7 (ASDOUT) = DIN (Mic vao ESP32-S3)
+// - IO8 (I2S_DI) -> ES8311 pin 9 (DSDIN)  = DOUT (Loa ra tu ESP32-S3)
+#define PIN_AUDIO_PA_EN 1 // Muc LOW de bat khuech dai loa SC8002B (SHUTDOWN active-LOW)
+#define PIN_I2S_MCLK    4 // ES8311 pin 2 (MCLK)
+#define PIN_I2S_BCLK    5 // ES8311 pin 6 (SCLK)
+#define PIN_I2S_DIN     6 // ES8311 pin 7 (ASDOUT - Mic -> ESP32-S3)
+#define PIN_I2S_LRCK    7 // ES8311 pin 8 (LRCK)
+#define PIN_I2S_DOUT    8 // ES8311 pin 9 (DSDIN  - ESP32-S3 -> Loa)
 
 // --- Khe the nho MicroSD (SDIO) ---
 #define PIN_SD_CLK 38

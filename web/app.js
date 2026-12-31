@@ -788,17 +788,16 @@ function speakVietnamese(text) {
   }
 }
 
-function showVoiceResult(transcript, replyText) {
+function showVoiceResult(transcript) {
   el.voiceFeedback.hidden = false;
   el.voiceTranscript.textContent = transcript || '';
-  el.voiceReplyText.textContent = replyText || '';
 }
 
 async function submitVoiceText(text) {
   const trimmed = String(text || '').trim();
   if (!trimmed) return;
 
-  showVoiceResult(`"${trimmed}"`, 'Đang xử lý câu lệnh...');
+  showVoiceResult(`"${trimmed}"`);
 
   try {
     const res = await apiFetch(`${API_BASE}/voice-command`, {
@@ -810,26 +809,26 @@ async function submitVoiceText(text) {
     if (res.ok) {
       const data = await res.json();
       const reply = data.reply_text || 'Đã thực hiện lệnh.';
-      showVoiceResult(`"${data.transcript || trimmed}"`, reply);
+      showVoiceResult(`"${data.transcript || trimmed}"`);
       speakVietnamese(reply);
     } else {
-      showVoiceResult(`"${trimmed}"`, 'Không gửi được lệnh tới máy chủ.');
+      showVoiceResult(`"${trimmed}"`);
     }
   } catch (err) {
     if (err.message !== 'UNAUTHORIZED') {
-      showVoiceResult(`"${trimmed}"`, 'Không kết nối được tới máy chủ.');
+      showVoiceResult('Không kết nối được máy chủ.');
     }
   }
 }
 
 async function submitVoiceAudio(blob) {
   if (!blob || blob.size === 0) {
-    showVoiceResult('Không có dữ liệu âm thanh', 'Vui lòng thử nói lại gần micro hơn.');
+    showVoiceResult('Không nghe rõ lời nói');
     return;
   }
 
   const contentType = (blob.type || 'audio/webm').split(';')[0];
-  showVoiceResult('Đang gửi đoạn ghi âm...', 'Đang xử lý câu lệnh...');
+  showVoiceResult('Đang nhận diện...');
 
   try {
     const res = await apiFetch(`${API_BASE}/voice-command`, {
@@ -845,73 +844,57 @@ async function submitVoiceAudio(blob) {
       const data = await res.json();
       const reply = data.reply_text || 'Đã xử lý xong.';
       showVoiceResult(
-        data.transcript ? `"${data.transcript}"` : 'Đã nhận âm thanh',
-        reply
+        data.transcript ? `"${data.transcript}"` : 'Không nghe rõ lời nói'
       );
       speakVietnamese(reply);
     } else {
-      showVoiceResult('Gửi âm thanh thất bại', 'Máy chủ không xử lý được yêu cầu.');
+      showVoiceResult('Không nhận diện được');
     }
   } catch (err) {
     if (err.message !== 'UNAUTHORIZED') {
-      showVoiceResult('Lỗi kết nối', 'Không kết nối được tới máy chủ.');
+      showVoiceResult('Không kết nối được máy chủ.');
     }
   }
 }
 
-function setupVoiceControl() {
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-  if (SpeechRec) {
-    const recognition = new SpeechRec();
-    recognition.lang = 'vi-VN';
-    recognition.interimResults = false;
-    let isListening = false;
-
-    el.btnMic.addEventListener('click', () => {
-      if (isListening) {
-        recognition.stop();
-        return;
-      }
-      try {
-        isListening = true;
-        el.btnMic.classList.add('is-listening');
-        el.micBtnLabel.textContent = 'Đang nghe... nhấn để dừng';
-        recognition.start();
-      } catch {
-        isListening = false;
-        el.btnMic.classList.remove('is-listening');
-        el.micBtnLabel.textContent = 'Nhấn để nói';
-      }
-    });
-
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || '';
-      if (transcript) {
-        submitVoiceText(transcript);
-      }
-    };
-
-    recognition.onerror = () => {
-      showVoiceResult('Không nhận được giọng nói', 'Hãy kiểm tra quyền micro và thử nói lại.');
-    };
-
-    recognition.onend = () => {
-      isListening = false;
-      el.btnMic.classList.remove('is-listening');
-      el.micBtnLabel.textContent = 'Nhấn để nói';
-    };
-    return;
+function pickSupportedAudioMime() {
+  if (typeof window.MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) {
+    return '';
   }
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg;codecs=opus'
+  ];
+  for (const type of candidates) {
+    if (MediaRecorder.isTypeSupported(type)) return type;
+  }
+  return '';
+}
 
+function setupVoiceControl() {
+  // 100% nội bộ: KHÔNG dùng Web Speech API (tránh gửi giọng nói lên Google/Apple cloud)
   if (navigator.mediaDevices?.getUserMedia && typeof window.MediaRecorder !== 'undefined') {
     let mediaRecorder = null;
     let audioStream = null;
+    let autoStopTimer = null;
     let chunks = [];
 
     const resetRecordingUi = () => {
+      if (autoStopTimer) {
+        clearTimeout(autoStopTimer);
+        autoStopTimer = null;
+      }
       el.btnMic.classList.remove('is-listening');
       el.micBtnLabel.textContent = 'Nhấn để nói';
+    };
+
+    const cleanupStream = () => {
+      if (audioStream) {
+        audioStream.getTracks().forEach((track) => track.stop());
+        audioStream = null;
+      }
     };
 
     el.btnMic.addEventListener('click', async () => {
@@ -923,7 +906,10 @@ function setupVoiceControl() {
       try {
         audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         chunks = [];
-        mediaRecorder = new MediaRecorder(audioStream);
+        const preferredMime = pickSupportedAudioMime();
+        mediaRecorder = preferredMime
+          ? new MediaRecorder(audioStream, { mimeType: preferredMime })
+          : new MediaRecorder(audioStream);
 
         mediaRecorder.ondataavailable = (event) => {
           if (event.data && event.data.size > 0) {
@@ -932,10 +918,9 @@ function setupVoiceControl() {
         };
 
         mediaRecorder.onstop = () => {
-          const mimeType = mediaRecorder.mimeType || 'audio/webm';
+          const mimeType = mediaRecorder?.mimeType || preferredMime || 'audio/webm';
           const blob = new Blob(chunks, { type: mimeType });
-          audioStream.getTracks().forEach((track) => track.stop());
-          audioStream = null;
+          cleanupStream();
           mediaRecorder = null;
           resetRecordingUi();
           submitVoiceAudio(blob);
@@ -944,20 +929,28 @@ function setupVoiceControl() {
         el.btnMic.classList.add('is-listening');
         el.micBtnLabel.textContent = 'Đang ghi âm... nhấn để dừng';
         mediaRecorder.start();
+
+        // Tự động dừng sau 12 giây nếu quên bấm dừng
+        autoStopTimer = setTimeout(() => {
+          if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+          }
+        }, 12000);
       } catch {
-        if (audioStream) {
-          audioStream.getTracks().forEach((track) => track.stop());
-          audioStream = null;
-        }
+        cleanupStream();
+        mediaRecorder = null;
         resetRecordingUi();
-        showVoiceResult('Chưa truy cập được micro', 'Vui lòng cấp quyền sử dụng micro cho trình duyệt.');
+        showVoiceResult(
+          'Chưa truy cập được micro',
+          'Hãy cấp quyền micro và mở web qua https://tuf15.tail9ca662.ts.net hoặc http://localhost:3000.'
+        );
       }
     });
     return;
   }
 
   el.btnMic.disabled = true;
-  el.micBtnLabel.textContent = 'Trình duyệt không hỗ trợ micro';
+  el.micBtnLabel.textContent = 'Mở bằng HTTPS để dùng micro';
 }
 
 function connectWebSocket() {

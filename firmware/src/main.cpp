@@ -25,6 +25,7 @@
 #include "certs.h"
 #include "display_driver.h"
 #include "hal_sensors.h"
+#include "audio_es8311.h"
 
 #define FW_VERSION      "2.0.0-mtls"
 #define SCHEMA_VERSION  1
@@ -35,6 +36,10 @@
 #define TOPIC_ALERT           "smartroom/" DEVICE_ID "/alert"
 #define TOPIC_META            "smartroom/" DEVICE_ID "/meta"
 #define TOPIC_CONFIG          "smartroom/config"
+#define TOPIC_VOICE_START     "smartroom/" DEVICE_ID "/voice/start"
+#define TOPIC_VOICE_CHUNK     "smartroom/" DEVICE_ID "/voice/chunk"
+#define TOPIC_VOICE_END       "smartroom/" DEVICE_ID "/voice/end"
+#define TOPIC_VOICE_REPLY     "smartroom/" DEVICE_ID "/voice/reply"
 #define SENSOR_NODE_TELEMETRY "smartroom/esp32-sensor-01/telemetry"
 #define SENSOR_NODE_STATE     "smartroom/esp32-sensor-01/state"
 
@@ -118,6 +123,46 @@ unsigned long g_lastMotionSeenMs = 0;
 bool g_wifiConfigured = false;
 bool g_needsRedraw = true;
 
+enum VoiceUiState { VOICE_IDLE = 0, VOICE_RECORDING = 1, VOICE_PROCESSING = 2 };
+VoiceUiState g_voiceState = VOICE_IDLE;
+unsigned long g_voiceProcessingStartMs = 0;
+String g_voiceBannerText = "";
+unsigned long g_voiceBannerUntilMs = 0;
+
+// Chuyen tieng Viet UTF-8 sang ASCII khong dau de hien dep tren font LCD mac dinh
+String toLcdAscii(const String& src) {
+  static const char* MAP[][2] = {
+    {"á","a"},{"à","a"},{"ả","a"},{"ã","a"},{"ạ","a"},{"ă","a"},{"ắ","a"},{"ằ","a"},{"ẳ","a"},{"ẵ","a"},{"ặ","a"},
+    {"â","a"},{"ấ","a"},{"ầ","a"},{"ẩ","a"},{"ẫ","a"},{"ậ","a"},{"đ","d"},
+    {"é","e"},{"è","e"},{"ẻ","e"},{"ẽ","e"},{"ẹ","e"},{"ê","e"},{"ế","e"},{"ề","e"},{"ể","e"},{"ễ","e"},{"ệ","e"},
+    {"í","i"},{"ì","i"},{"ỉ","i"},{"ĩ","i"},{"ị","i"},
+    {"ó","o"},{"ò","o"},{"ỏ","o"},{"õ","o"},{"ọ","o"},{"ô","o"},{"ố","o"},{"ồ","o"},{"ổ","o"},{"ỗ","o"},{"ộ","o"},
+    {"ơ","o"},{"ớ","o"},{"ờ","o"},{"ở","o"},{"ỡ","o"},{"ợ","o"},
+    {"ú","u"},{"ù","u"},{"ủ","u"},{"ũ","u"},{"ụ","u"},{"ư","u"},{"ứ","u"},{"ừ","u"},{"ử","u"},{"ữ","u"},{"ự","u"},
+    {"ý","y"},{"ỳ","y"},{"ỷ","y"},{"ỹ","y"},{"ỵ","y"},
+    {"Á","A"},{"À","A"},{"Ả","A"},{"Ã","A"},{"Ạ","A"},{"Ă","A"},{"Ắ","A"},{"Ằ","A"},{"Ẳ","A"},{"Ẵ","A"},{"Ặ","A"},
+    {"Â","A"},{"Ấ","A"},{"Ầ","A"},{"Ẩ","A"},{"Ẫ","A"},{"Ậ","A"},{"Đ","D"},
+    {"É","E"},{"È","E"},{"Ẻ","E"},{"Ẽ","E"},{"Ẹ","E"},{"Ê","E"},{"Ế","E"},{"Ề","E"},{"Ể","E"},{"Ễ","E"},{"Ệ","E"},
+    {"Í","I"},{"Ì","I"},{"Ỉ","I"},{"Ĩ","I"},{"Ị","I"},
+    {"Ó","O"},{"Ò","O"},{"Ỏ","O"},{"Õ","O"},{"Ọ","O"},{"Ô","O"},{"Ố","O"},{"Ồ","O"},{"Ổ","O"},{"Ỗ","O"},{"Ộ","O"},
+    {"Ơ","O"},{"Ớ","O"},{"Ờ","O"},{"Ở","O"},{"Ỡ","O"},{"Ợ","O"},
+    {"Ú","U"},{"Ù","U"},{"Ủ","U"},{"Ũ","U"},{"Ụ","U"},{"Ư","U"},{"Ứ","U"},{"Ừ","U"},{"Ử","U"},{"Ữ","U"},{"Ự","U"},
+    {"Ý","Y"},{"Ỳ","Y"},{"Ỷ","Y"},{"Ỹ","Y"},{"Ỵ","Y"}
+  };
+  String out = src;
+  for (size_t i = 0; i < sizeof(MAP) / sizeof(MAP[0]); i++) {
+    out.replace(MAP[i][0], MAP[i][1]);
+  }
+  String clean;
+  clean.reserve(out.length());
+  for (size_t i = 0; i < out.length(); i++) {
+    unsigned char ch = (unsigned char)out[i];
+    if (ch >= 32 && ch <= 126) clean += (char)ch;
+  }
+  if (clean.length() > 34) clean = clean.substring(0, 31) + "...";
+  return clean;
+}
+
 // ============================================================================
 // 2. BANG MAU KIEN TRUC (KHOP VOI WEB DASHBOARD)
 // ============================================================================
@@ -184,6 +229,7 @@ void runHardwareSelfTest() {
     }
   }
   if (count == 0) Serial.println("  -> No I2C device found!");
+  audioInitEs8311OnWire();
   Wire.end(); // Giai phong I2C port 0 de LovyanGFX quan ly FT6336G on dinh
 }
 
@@ -309,6 +355,25 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   Serial.printf("[MQTT SUB] %s -> %s\n", topic, msg.c_str());
   JsonDocument doc;
   if (deserializeJson(doc, msg) != DeserializationError::Ok) return;
+
+  // Nhan phan hoi ket qua giong noi tu Local Whisper (100% MQTTS 8883 mTLS)
+  if (strcmp(topic, TOPIC_VOICE_REPLY) == 0) {
+    String transcript = doc["transcript"] | "";
+    String replyCode = doc["reply_code"] | "UNKNOWN";
+    g_voiceState = VOICE_IDLE;
+    g_voiceBannerText = transcript.length() > 0 ? toLcdAscii(transcript) : String("Khong nghe ro");
+    g_voiceBannerUntilMs = millis() + 7000UL;
+    g_needsRedraw = true;
+    Serial.printf("[VOICE REPLY] code=%s | text=%s\n", replyCode.c_str(), g_voiceBannerText.c_str());
+
+    if (replyCode == "UNKNOWN" || replyCode == "NO_SPEECH" ||
+        replyCode == "STT_UNAVAILABLE" || replyCode == "DEVICE_OFFLINE") {
+      audioChimeError();
+    } else {
+      audioChimeOk();
+    }
+    return;
+  }
 
   // Nhan cau hinh nguong chung tu MQTTS retained topic smartroom/config (khong can HTTP)
   if (strcmp(topic, TOPIC_CONFIG) == 0) {
@@ -528,7 +593,7 @@ void setupNetwork() {
   // Cau hinh TLS X.509 & mTLS doi chieu SAN DNS:tuf15.local (TUYET DOI KHONG dung setInsecure() — Ch4 tr. 53)
   wifiClient.configureMtls(MQTT_TLS_HOSTNAME, MQTT_CA_CERT, MQTT_CLIENT_CERT, MQTT_CLIENT_KEY);
   mqttClient.setCallback(mqttCallback);
-  mqttClient.setBufferSize(1024);
+  mqttClient.setBufferSize(4608); // Du gui goi PCM 3840 byte qua MQTTS 8883
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(false);
@@ -568,6 +633,7 @@ void maintainMqtt() {
                       g_brokerIp.toString().c_str(), MQTT_PORT, MQTT_TLS_HOSTNAME);
         mqttClient.subscribe(TOPIC_CMD, 1);
         mqttClient.subscribe(TOPIC_CONFIG, 1);
+        mqttClient.subscribe(TOPIC_VOICE_REPLY, 1);
         mqttClient.subscribe(SENSOR_NODE_TELEMETRY, 1);
         mqttClient.subscribe(SENSOR_NODE_STATE, 1);
         publishMeta();
@@ -678,24 +744,123 @@ void drawDashboard() {
              isAuto ? lcd.color565(20, 74, 82) : lcd.color565(82, 46, 20),
              isAuto ? cTealHi() : cWarn());
 
-  drawButton(BTN_TEST,
-             USE_MOCK_SENSORS ? "+5C" : "SYNC",
-             "",
-             cCard(),
-             cBorder());
+  const char* rightBtnLabel = USE_MOCK_SENSORS
+                                ? "+5C"
+                                : (g_voiceState == VOICE_RECORDING
+                                     ? "STOP"
+                                     : (g_voiceState == VOICE_PROCESSING ? "..." : "MIC"));
+  uint16_t rightBtnFill = (g_voiceState == VOICE_RECORDING) ? cWarn() : cCard();
+  uint16_t rightBtnBorder = (g_voiceState == VOICE_RECORDING) ? lcd.color565(253, 186, 116) : cBorder();
+  drawButton(BTN_TEST, rightBtnLabel, "", rightBtnFill, rightBtnBorder);
 
   // Thanh chan trang
   lcd.setTextDatum(MC_DATUM);
   lcd.setTextSize(1.0);
-  lcd.setTextColor(cMuted(), cBg());
+  lcd.setTextColor((g_voiceState == VOICE_RECORDING || g_voiceState == VOICE_PROCESSING) ? cTealHi() : cMuted(), cBg());
   bool remoteFresh = (g_lastRemoteSensorMs > 0) && (millis() - g_lastRemoteSensorMs < 15000UL);
-  const char* footerText = USE_MOCK_SENSORS
-                             ? "Che do gia lap (TEST)"
-                             : (remoteFresh
-                                  ? "Cam bien: esp32-sensor-01"
-                                  : (g_lastReading.valid ? "Cam bien thuc te" : "Chua gan cam bien roi"));
-  lcd.drawString(footerText, 120, 304);
+  String footerStr;
+  if (g_voiceState == VOICE_RECORDING) {
+    footerStr = "Dang nghe... noi lenh";
+  } else if (g_voiceState == VOICE_PROCESSING) {
+    footerStr = "Dang xu ly (Whisper)...";
+  } else if (g_voiceBannerText.length() > 0 && millis() < g_voiceBannerUntilMs) {
+    footerStr = g_voiceBannerText;
+  } else if (USE_MOCK_SENSORS) {
+    footerStr = "Che do gia lap (TEST)";
+  } else if (remoteFresh) {
+    footerStr = "Cam bien: esp32-sensor-01";
+  } else {
+    footerStr = g_lastReading.valid ? "Cam bien thuc te" : "Chua gan cam bien roi";
+  }
+  lcd.drawString(footerStr, 120, 304);
   lcd.endWrite();
+}
+
+void runVoiceCaptureAndSend() {
+  if (!mqttClient.connected()) {
+    g_voiceBannerText = "MQTT chua ket noi";
+    g_voiceBannerUntilMs = millis() + 4000UL;
+    audioChimeError();
+    g_needsRedraw = true;
+    return;
+  }
+  if (!audioIsReady()) {
+    g_voiceBannerText = "Mic ES8311 chua san sang";
+    g_voiceBannerUntilMs = millis() + 4000UL;
+    g_needsRedraw = true;
+    return;
+  }
+
+  int16_t* recBuf = audioGetRecBuffer();
+  g_voiceState = VOICE_RECORDING;
+  drawDashboard();
+
+  // Phat am bao bat dau (doi 80ms de mic khong thu lai tieng bip)
+  audioChimeStart();
+  delay(80);
+  // Xa khung dem I2S cu va do do on nen (adaptive VAD threshold)
+  int16_t discardBuf[AUDIO_FRAME_SAMPLES];
+  int baselineRms = audioReadMicFrame(discardBuf, AUDIO_FRAME_SAMPLES);
+  int vadThresh = baselineRms * 2 + 120;
+  if (vadThresh < 220) vadThresh = 220;
+  if (vadThresh > 2200) vadThresh = 2200;
+
+  size_t totalSamples = 0;
+  int peakRms = 0;
+  bool speechDetected = false;
+  unsigned long lastVoiceMs = millis();
+  unsigned long startMs = millis();
+
+  while (totalSamples + AUDIO_FRAME_SAMPLES <= AUDIO_MAX_SAMPLES) {
+    int rms = audioReadMicFrame(recBuf + totalSamples, AUDIO_FRAME_SAMPLES);
+    totalSamples += AUDIO_FRAME_SAMPLES;
+    if (rms > peakRms) peakRms = rms;
+    mqttClient.loop();
+
+    if (rms > vadThresh) {
+      speechDetected = true;
+      lastVoiceMs = millis();
+    }
+
+    // Dung som neu nguoi dung cham lai nut MIC (sau toi thieu 600ms)
+    uint16_t tx = 0, ty = 0;
+    if ((millis() - startMs > 600UL) && lcd.getTouch(&tx, &ty) && BTN_TEST.contains(tx, ty)) {
+      g_lastTouchMs = millis();
+      break;
+    }
+
+    // Tu dong dung neu da nghe thay tieng noi va im lang 0.95 giay (toi thieu 1.0s)
+    if (speechDetected && (millis() - startMs >= 1000UL) && (millis() - lastVoiceMs >= 950UL)) {
+      break;
+    }
+  }
+
+  audioChimeStop();
+  g_voiceState = VOICE_PROCESSING;
+  g_voiceProcessingStartMs = millis();
+  drawDashboard();
+
+  const size_t totalBytes = totalSamples * sizeof(int16_t);
+  const size_t chunkSize = 3840;
+  String startMeta = String("{\"sampleRate\":") + AUDIO_SAMPLE_RATE + ",\"bytes\":" + (unsigned)totalBytes + "}";
+  mqttClient.publish(TOPIC_VOICE_START, startMeta.c_str());
+
+  size_t sentBytes = 0;
+  size_t chunks = 0;
+  const uint8_t* rawPtr = (const uint8_t*)recBuf;
+  while (sentBytes < totalBytes) {
+    size_t n = min(chunkSize, totalBytes - sentBytes);
+    mqttClient.publish(TOPIC_VOICE_CHUNK, rawPtr + sentBytes, n);
+    sentBytes += n;
+    chunks++;
+    mqttClient.loop();
+    delay(8);
+  }
+
+  String endMeta = String("{\"bytes\":") + (unsigned)totalBytes + ",\"chunks\":" + (unsigned)chunks + "}";
+  mqttClient.publish(TOPIC_VOICE_END, endMeta.c_str());
+  Serial.printf("[VOICE] Sent %u bytes (%u chunks, baseRms=%d, vad=%d, peakRms=%d, speech=%d)\n",
+                (unsigned)totalBytes, (unsigned)chunks, baselineRms, vadThresh, peakRms, speechDetected ? 1 : 0);
 }
 
 void handleTouch() {
@@ -730,11 +895,7 @@ void handleTouch() {
     Serial.println("[DEMO] Kich hoat gia lap qua nhiet (+5.5C trong 12s)");
     g_lastSensorMs = 0; // Ep doc va cap nhat ngay lap tuc
 #else
-    if (mqttClient.connected()) {
-      mqttClient.subscribe(TOPIC_CONFIG, 1);
-    }
-    publishState("sync");
-    g_needsRedraw = true;
+    runVoiceCaptureAndSend();
 #endif
   }
 }
@@ -778,11 +939,15 @@ void setup() {
   digitalWrite(PIN_AUDIO_PA_EN, HIGH);
 
   halInitActuators();
+  audioStartI2S(); // Bat I2S phat MCLK truoc khi cau hinh thanh ghi ES8311 trong self-test
   runHardwareSelfTest();
 
   lcd.init();
   lcd.setRotation(0); // Man hinh doc 240x320
   lcd.setBrightness(220);
+
+  audioProbeMicRms();
+  audioChimeBoot();
 
   setupNetwork();
   g_lastMotionSeenMs = millis();
@@ -793,6 +958,19 @@ void setup() {
 void loop() {
   maintainMqtt();
   handleTouch();
+
+  if (g_voiceState == VOICE_PROCESSING && (millis() - g_voiceProcessingStartMs >= 15000UL)) {
+    g_voiceState = VOICE_IDLE;
+    g_voiceBannerText = "Het gio phan hoi";
+    g_voiceBannerUntilMs = millis() + 4000UL;
+    audioChimeError();
+    g_needsRedraw = true;
+  }
+
+  if (g_voiceBannerText.length() > 0 && millis() >= g_voiceBannerUntilMs) {
+    g_voiceBannerText = "";
+    g_needsRedraw = true;
+  }
 
   bool remoteFresh = (g_lastRemoteSensorMs > 0) && (millis() - g_lastRemoteSensorMs < 15000UL);
   if (mqttClient.connected() && (!g_lastReading.hasTempHumid || remoteFresh) &&

@@ -13,7 +13,7 @@ Tài liệu đối chiếu từ boot log thực tế qua USB (`SKU=freenove-esp3
 | :--- | :--- | :--- | :--- |
 | **LCD 2.8" IPS (240×320)** | `ILI9341V` (4-wire SPI) | `MOSI = 11`, `SCLK = 12`, `MISO = 13`, `CS = 10`, `DC = 46`, `BL = 45`, `RST = -1` | `GPIO 45` phải kéo `HIGH` (hoặc PWM) để sáng đèn nền |
 | **Cảm ứng điện dung** | `FT6336G` (I2C `0x38`) | `SDA = 16`, `SCL = 15`, `INT = 17`, `RST = 18` | Dùng chung bus I2C với `ES8311` và cổng `I2C` ngoài |
-| **Audio Codec (Mic + Loa)** | `ES8311` (I2C `0x18` + I2S) | `PA_EN = 1`, `MCLK = 4`, `BCLK = 5`, `DOUT = 6`, `LRCK = 7`, `DIN = 8` | **`GPIO 1` kéo `LOW`** mới bật khuếch đại ra loa |
+| **Audio Codec (Mic + Loa)** | `ES8311` (I2C `0x18` + I2S) + `SC8002B` | `PA_EN = 1`, `MCLK = 4`, `BCLK = 5`, `DIN = 6` (`ASDOUT` - Mic), `LRCK = 7`, `DOUT = 8` (`DSDIN` - Loa) | Đã đối chiếu [schematic gốc](references/2.8inch_ESP32-S3_Display_Schematic.pdf); **`GPIO 1` kéo `LOW`** bật ampli `SC8002B` (tụ `C41 = 1 µF` cần warm-up ~`140 ms`) |
 | **Khe thẻ nhớ MicroSD** | SDIO 4-bit | `CLK = 38`, `D0 = 39`, `CMD = 40`, `D1 = 41`, `D2 = 48`, `D3 = 47` | Dùng lưu đệm offline (*Store-and-Forward*) & file âm thanh |
 | **Tiện ích trên board** | GPIO / ADC | `RGB LED (WS2812) = 42`, `Battery ADC = 9`, `BOOT = 0` | `GPIO 9` đo điện áp pin Li-Po qua cầu chia áp 1/2 |
 
@@ -56,10 +56,11 @@ Nút 2 chạy độc lập ở `firmware_node2/` (kết nối MQTTS `8883` mTLS 
 | :--- | :--- | :--- | :--- |
 | **`SHT30-IIC`** | Dây **Nâu** (`VCC`) / **Đen** (`GND`) | `3V3` / `GND` | Đúng theo tem `SHT30 传感器` gắn trên dây |
 | *(I2C `0x44`)* | Dây **Vàng** (`DATA/SDA`) / **Xanh dương** (`CLK/SCL`) | `D21` (`GPIO 21`) / `D22` (`GPIO 22`) | Tự đọc CRC-8 mỗi 3 giây |
-| **`BH1750`** *(tuỳ chọn)* | `VCC` / `GND` / `SDA` / `SCL` (`ADDR` bỏ trống) | `3V3` / `GND` / `D21` / `D22` | Chưa hàn chân header; code tự dò lại mỗi 30s (khi chưa gắn gửi `lux: null`) |
+| **`BH1750`** *(I2C `0x23`)* | `VCC` / `GND` / `SDA` / `SCL` (`ADDR` bỏ trống) | `3V3` / `GND` / `D21` / `D22` | Đã hàn chân header và hoạt động thực tế (`hasBh1750: true`, đọc cường độ sáng lux) |
 | **`PIR HC-SR501`** | `VCC` (sát diode cam) / `OUT` (giữa) / `GND` | `VIN (5V)` / `D27` (`GPIO 27`) / `GND` | Jumper vàng ở vị trí `H`; kiểm tra nhãn dưới chụp cầu trắng trước khi cấp nguồn |
 | **`2 Relay CW-026`** | `DC+` / `DC-` / `IN1` (Đèn) / `IN2` (Quạt) | `VIN (5V)` / `GND` / `D25` / `D26` | Jumper `S1`/`S2` giữ ở **`High`** (`RELAY_ACTIVE_HIGH = 1`) |
 | **`LED MKE-M01`** | Đen (`-`) / Đỏ (`+`) / Vàng (`S` qua Relay 1) | `GND` / `3V3` / `COM1 → 3V3`, `NO1 → Vàng (S)` | Giả lập đèn phòng an toàn qua tiếp điểm Relay 1 |
+| **`Quạt DC 12V Usongshine`** | Đỏ (`+`) qua Relay 2 / Đen (`-`) về nguồn 12V | `Adapter 12V (+) → COM2`, `NO2 → Quạt (+)`, `Quạt (-) → Adapter 12V (-)` | Cấp nguồn riêng bằng Adapter `12V 2A` (Model `YL-1220`), đóng/ngắt qua tiếp điểm thường mở **`NO2`** |
 
 > [!WARNING]
 > **Breadboard 830 lỗ bị ngắt đôi đường nguồn đỏ/xanh ở hàng số 30.** Hãy cắm toàn bộ nguồn vào cùng 1 nửa (hoặc bắc cầu 2 dây ngắn nối qua khoảng trống ở giữa).

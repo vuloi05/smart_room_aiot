@@ -29,3 +29,5 @@ firmware/src/certs.h
 *.log
 .DS_Store
 __pycache__/
+stt_service/.venv/
+stt_service/__pycache__/
